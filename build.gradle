@@ -1,5 +1,15 @@
+import net.jsign.AuthenticodeSigner
+import net.jsign.KeyStoreBuilder
+import net.jsign.KeyStoreType
+import net.jsign.Signable
+import net.jsign.timestamp.TimestampingMode
 import org.apache.tools.ant.filters.ReplaceTokens
 import org.gradle.internal.os.OperatingSystem
+
+buildscript {
+	repositories { mavenCentral() }
+	dependencies { classpath 'net.jsign:jsign-core:7.6' }
+}
 
 plugins {
 	id 'java-library'
@@ -467,6 +477,71 @@ tasks.register('writeModInfo') {
 	}
 }
 
+// Authenticode-signs agentlib.dll through Azure Artifact Signing so Smart App Control lets it load.
+// The account comes from STORM_SIGN_* environment variables. Without them the task is skipped and
+// installStorm ships the unsigned DLL. Authenticates through the az CLI, whose login needs the
+// Certificate Profile Signer role. The RFC 3161 timestamp keeps signatures valid after the 3-day
+// certificates expire.
+def signTenant = System.getenv('STORM_SIGN_TENANT')
+def signEndpoint = System.getenv('STORM_SIGN_ENDPOINT')
+def signProfile = System.getenv('STORM_SIGN_PROFILE')
+def signSubject = System.getenv('STORM_SIGN_SUBJECT')
+def signingConfigured = signTenant && signEndpoint && signProfile && signSubject
+if (env == 'prod' && !signingConfigured) {
+	logger.warn('STORM_SIGN_* environment variables are unset, so this prod build ships an unsigned agentlib.dll')
+}
+
+tasks.register('signAgentlib') {
+	group = 'publishing'
+	description = 'Authenticode-signs c/agentlib.dll through Azure Artifact Signing.'
+
+	def source = file('c/agentlib.dll')
+	def signed = layout.buildDirectory.file('signed/agentlib.dll')
+
+	onlyIf('STORM_SIGN_* environment variables are set') { signingConfigured }
+
+	inputs.file(source)
+	outputs.file(signed)
+
+	doLast {
+		def proc = new ProcessBuilder('az', 'account', 'get-access-token', '--tenant', signTenant,
+		'--resource', 'https://codesigning.azure.net', '--query', 'accessToken', '-o', 'tsv').start()
+		def token = proc.inputStream.text.trim()
+		def stderr = proc.errorStream.text
+		if (proc.waitFor() != 0 || token.isEmpty()) {
+			throw new GradleException("az could not get a code-signing token (run `az login --tenant \$STORM_SIGN_TENANT`):\n${stderr}")
+		}
+
+		def out = signed.get().asFile
+		out.parentFile.mkdirs()
+		java.nio.file.Files.copy(source.toPath(), out.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+
+		def keystore = new KeyStoreBuilder()
+				.storetype(KeyStoreType.TRUSTEDSIGNING)
+				.keystore(signEndpoint)
+				.storepass(token)
+				.build()
+		def signer = new AuthenticodeSigner(keystore, signProfile, null)
+				.withTimestampingMode(TimestampingMode.RFC3161)
+				.withTimestampingAuthority('http://timestamp.acs.microsoft.com')
+		Signable.of(out).withCloseable { signer.sign(it) }
+
+		Signable.of(out).withCloseable { signable ->
+			def signatures = signable.signatures
+			if (signatures.isEmpty()) {
+				throw new GradleException("${out} has no signature after signing")
+			}
+			def cms = signatures.first()
+			def signerInfo = cms.signerInfos.signers.first()
+			def subject = cms.certificates.getMatches(signerInfo.SID).first().subject.toString()
+			if (!subject.contains(signSubject)) {
+				throw new GradleException("${out} is signed by '${subject}', expected '${signSubject}'")
+			}
+			logger.lifecycle("Signed ${out} as ${subject}")
+		}
+	}
+}
+
 tasks.register('installStorm', Sync) {
 	group = 'installation'
 	description = 'Installs the Storm distribution into the Project Zomboid directory.'
@@ -493,7 +568,7 @@ tasks.register('installStorm', Sync) {
 		into 'bootstrap'
 	}
 
-	from('c/agentlib.dll') {
+	from(env == 'prod' && signingConfigured ? tasks.named('signAgentlib') : 'c/agentlib.dll') {
 		into 'bootstrap'
 	}
 
