@@ -21,8 +21,7 @@ import javax.swing.SwingUtilities;
  * {@code --join <server>} where {@code <server>} is a profile name or {@code host:port}. Both
  * launch modes take {@code --user <username>} to pick among profiles that share a server, and
  * repeatable {@code --vm-arg <arg>} to add a JVM arg to this launch only (never saved). {@code
- * --join} uses the UI's "Join Server" mod check, and {@code --force-updates} forces every item
- * through Steam instead.
+ * --join} uses the UI's "Join Server" mod check, so only stale items go through Steam.
  */
 public final class LauncherMain {
 
@@ -179,7 +178,7 @@ public final class LauncherMain {
     private static final String USAGE =
             "Usage: storm-launcher [--list | --version | --accept-terms"
                     + " | --print-launch <server> | --join <server>]"
-                    + " [--user <username>] [--vm-arg <arg>]... [--force-updates]";
+                    + " [--user <username>] [--vm-arg <arg>]...";
 
     private static void runHeadless(LauncherConfig config, String[] args) throws Exception {
         String mode = args[0];
@@ -217,12 +216,7 @@ public final class LauncherMain {
         }
         String username = null;
         List<String> vmArgs = new ArrayList<>();
-        boolean forceUpdates = false;
         for (int i = 2; i < args.length && args[i].startsWith("--"); i++) {
-            if (args[i].equals("--force-updates")) {
-                forceUpdates = true;
-                continue;
-            }
             if (i + 1 >= args.length) {
                 System.err.println(args[i] + " needs a value");
                 System.err.println(USAGE);
@@ -260,7 +254,7 @@ public final class LauncherMain {
                     break;
                 }
             case "--join":
-                JoinFlow.join(config, profile, forceUpdates);
+                JoinFlow.join(config, profile, false);
                 break;
             default:
                 throw new AssertionError(mode);

@@ -536,7 +536,7 @@ java -jar storm-launcher.jar --list
 java -jar storm-launcher.jar --accept-terms
 java -jar storm-launcher.jar --print-launch <name|host:port>
 java -jar storm-launcher.jar --join <name|host:port>
-java -jar storm-launcher.jar --join <name|host:port> --user <username> --vm-arg <arg> ... --force-updates
+java -jar storm-launcher.jar --join <name|host:port> --user <username> --vm-arg <arg> ...
 ```
 
 Several saved profiles can share a server (one per account). `--user` picks
@@ -545,7 +545,6 @@ the one with that username instead of the first match. With no saved match, a
 username. `--vm-arg` (repeatable) appends a JVM arg to this launch only. It
 never reaches launcher.json, so the profile stays as saved. `--join` uses the
 UI's "Join Server" mod check, so only stale items go through Steam.
-`--force-updates` sends every item through the full Steam update instead.
 
 `--print-launch` prints the exact command line (password masked) without
 starting anything — useful for debugging launch problems. (It shows the
