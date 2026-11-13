@@ -501,8 +501,8 @@ public class StormClassTransformers {
             registerTransformer(new IsoChunkLazyPageRequestPatch());
             registerTransformer(new FileSystemLazyPageDrainPatch());
         }
+        registerTransformer(new ScriptParserCommentsPatch());
         if (StormEnv.isStormServer()) {
-            registerTransformer(new ScriptParserCommentsPatch());
             registerTransformer(new BuildingRoomIdLookupPatch());
             registerTransformer(new VehicleZoneDedupPatch());
             registerTransformer(new IsoGeneratorElectricityPatch());

@@ -7,7 +7,7 @@ import net.bytebuddy.dynamic.DynamicType;
 import net.bytebuddy.matcher.ElementMatchers;
 import net.bytebuddy.pool.TypePool;
 
-/** Server-only comment stripping; native parsing and malformed-input behavior remain intact. */
+/** Single-pass comment stripping; native parsing and malformed-input behavior remain intact. */
 public class ScriptParserCommentsPatch extends StormClassTransformer {
     public ScriptParserCommentsPatch() {
         super("zombie.scripting.ScriptParser");

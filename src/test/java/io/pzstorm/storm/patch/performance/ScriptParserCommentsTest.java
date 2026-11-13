@@ -98,6 +98,16 @@ class ScriptParserCommentsTest implements UnitTest {
         System.out.println("Comment parser native parity: " + count + " script files");
     }
 
+    @Test
+    void installedTileGeometryUsesTheLinearPath() throws Exception {
+        Path file = Path.of(System.getProperty("storm.server.path"), "media/tileGeometry.txt");
+        assertTrue(Files.isRegularFile(file), "Configured game tileGeometry.txt is required");
+        String input = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+        String scanned = ScriptCommentScanner.scan(input);
+        assertNotNull(scanned, "tileGeometry.txt must not fall back to the quadratic parser");
+        assertEquals(ScriptParser.stripComments(input), scanned);
+    }
+
     private static int corpus(Path root) throws Exception {
         List<Path> paths;
         try (var walk = Files.walk(root)) {

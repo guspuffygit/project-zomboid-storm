@@ -6,7 +6,7 @@ import net.bytebuddy.asm.Advice;
 public final class ScriptCommentsAdvice {
     @Advice.OnMethodEnter(skipOn = Advice.OnNonDefaultValue.class)
     public static String enter(@Advice.Argument(0) String input) {
-        return ScriptCommentScanner.scan(input);
+        return ScriptCommentScanner.scanOrFallBack(input);
     }
 
     @Advice.OnMethodExit

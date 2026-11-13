@@ -1,8 +1,25 @@
 package io.pzstorm.storm.patch.performance;
 
+import io.pzstorm.storm.logging.StormLogger;
+
 /** Linear scan of simple block comments; nested/ambiguous/malformed input stays with vanilla. */
 public final class ScriptCommentScanner {
+    private static volatile boolean failed;
+
     private ScriptCommentScanner() {}
+
+    /** Returns null, which runs the original parser, when the scan declines or throws. */
+    public static String scanOrFallBack(String input) {
+        if (failed) return null;
+        try {
+            return scan(input);
+        } catch (Throwable t) {
+            failed = true;
+            StormLogger.LOGGER.error(
+                    "Comment scan failed; vanilla stripComments runs from now on", t);
+            return null;
+        }
+    }
 
     /**
      * Returns null to run the original parser. Build 42 strips comment markers even inside quotes
