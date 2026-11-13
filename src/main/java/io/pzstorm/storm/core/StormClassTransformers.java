@@ -325,6 +325,7 @@ import io.pzstorm.storm.patch.performance.TextureLazyPageBindPatch;
 import io.pzstorm.storm.patch.performance.ThermalNodeInsulationVisualPatch;
 import io.pzstorm.storm.patch.performance.ThermoregulatorClothingVisualsPatch;
 import io.pzstorm.storm.patch.performance.TradingManagerUpdatePatch;
+import io.pzstorm.storm.patch.performance.UnseenZombieSimLevelPatch;
 import io.pzstorm.storm.patch.performance.UsingPlayerSweepFastPathPatch;
 import io.pzstorm.storm.patch.performance.UsingPlayerUpdatePatch;
 import io.pzstorm.storm.patch.performance.VBORendererLazyPageTexturePatch;
@@ -468,6 +469,9 @@ public class StormClassTransformers {
             registerTransformer(new AnimationVariableReferenceGetVariablePatch());
             registerTransformer(new IsoGameCharacterIsRagdollPatch());
             registerTransformer(new IsoGameCharacterRagdollMirrorsPatch());
+            if (!StormEnv.isStormServer()) {
+                registerTransformer(new UnseenZombieSimLevelPatch());
+            }
             registerTransformer(new EventTriggerFastPathPatch());
             registerTransformer(new CutawayLevelDataArrayCachePatch());
             registerTransformer(new FBORenderLevelsFreeSkipPatch());
