@@ -75,6 +75,7 @@ public final class StormLoginOverTcp {
         fallbackRequested = false;
         pendingFrames = null;
         malformedReply = false;
+        JoinTimeline.mark("storm tcp: LoginPacket held");
         LOGGER.info("Holding LoginPacket for the Storm TCP channel");
     }
 
@@ -151,9 +152,11 @@ public final class StormLoginOverTcp {
             posting = false;
             if (frames != null) {
                 pendingFrames = frames;
+                JoinTimeline.mark("storm tcp: login reply received");
                 LOGGER.info("Login over TCP succeeded ({} reply frames)", frames.size());
             } else {
                 fallbackRequested = true;
+                JoinTimeline.mark("storm tcp: login failed, UDP fallback");
                 LOGGER.warn(
                         "Login over TCP failed ({}); sending the LoginPacket over UDP", failure);
             }

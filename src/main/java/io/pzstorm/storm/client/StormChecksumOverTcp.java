@@ -61,6 +61,7 @@ public final class StormChecksumOverTcp {
                             StormChecksumOverTcp::post,
                             reply -> applyReply(reply, connection),
                             MAX_ROUNDS);
+            JoinTimeline.mark("storm tcp: checksum exchange finished");
             LOGGER.info(
                     "Lua checksum exchange finished over TCP in {} round(s), {}ms, state {}",
                     rounds,
@@ -68,6 +69,7 @@ public final class StormChecksumOverTcp {
                     comparer.state);
             return true;
         } catch (Throwable t) {
+            JoinTimeline.mark("storm tcp: checksum failed, UDP fallback");
             LOGGER.info("Checksum over TCP failed ({}); falling back to UDP", t.toString());
             comparer.state = NetChecksum.Comparer.State.Init;
             comparer.currentIndex = 0;

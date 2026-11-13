@@ -315,6 +315,7 @@ public final class StormTcpChannel {
                             json.path("serverStormVersion").asText("unknown"));
             unavailableServer = null;
             session = established;
+            JoinTimeline.mark("storm tcp: channel established");
             LOGGER.info(
                     "Storm TCP channel established to {} (server Storm {})",
                     baseUrl,

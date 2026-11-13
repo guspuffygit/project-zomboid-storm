@@ -70,6 +70,7 @@ public final class StormLoginQueueOverTcp {
                 return false;
             }
             startPoller();
+            JoinTimeline.mark("storm tcp: login queue request sent");
             LOGGER.info("Login queue request sent over TCP");
             return true;
         } catch (Throwable t) {
@@ -119,6 +120,7 @@ public final class StormLoginQueueOverTcp {
             }
             stopPoller();
             GameLoadingState.Done();
+            JoinTimeline.mark("storm tcp: login queue done acknowledged");
             LOGGER.info("Login queue done acknowledged over TCP");
             return true;
         } catch (Throwable t) {
@@ -153,6 +155,7 @@ public final class StormLoginQueueOverTcp {
     }
 
     private static void resendOverUdp() {
+        JoinTimeline.mark("storm tcp: login queue failed, UDP fallback");
         LOGGER.warn("Login queue over TCP failed; falling back to UDP");
         resendingOverUdp = true;
         try {

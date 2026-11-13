@@ -66,6 +66,7 @@ public final class StormRequestDataOverTcp {
                 apply(id, payloads.get(id));
             }
             GameClient.instance.setRequest(GameClient.RequestState.Complete);
+            JoinTimeline.mark("storm tcp: request data received");
             LOGGER.info(
                     "Loading-phase request data received over TCP in {}ms ({} bytes total)",
                     downloadMillis,

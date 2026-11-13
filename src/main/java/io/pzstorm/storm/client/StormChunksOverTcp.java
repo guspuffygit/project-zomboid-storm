@@ -112,6 +112,7 @@ public final class StormChunksOverTcp {
      * main thread; must never throw into the woven method.
      */
     public static boolean stageForTcp(ArrayList<WorldStreamer.ChunkRequest> requests) {
+        JoinTimeline.markOnce("first chunk request batch");
         try {
             StormTcpChannel.Session session = StormTcpChannel.getSession();
             if (session == null
@@ -316,6 +317,7 @@ public final class StormChunksOverTcp {
         } catch (Throwable t) {
             brokenSession = session;
             udpResend.add(new Batch(session, new ArrayList<>(outstanding.values())));
+            JoinTimeline.mark("storm tcp: chunk transfer failed, UDP fallback");
             LOGGER.warn(
                     "Chunk transfer over TCP failed; re-issuing {} request(s) over UDP and staying"
                             + " on UDP for this session: {}",
@@ -416,6 +418,7 @@ public final class StormChunksOverTcp {
      * pending-request retirement and the cancel sweep.
      */
     private static void applyData(int requestNumber, byte[] zip) {
+        JoinTimeline.markOnce("storm tcp: first chunk received");
         ByteBuffer buffer = ByteBuffer.allocate(24 + zip.length);
         buffer.putInt(requestNumber);
         buffer.putInt(1); // numChunks

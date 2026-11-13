@@ -267,6 +267,11 @@ public final class GameLaunch {
                             + " Set the bootstrap directory in Settings to enable java mods.");
         }
 
+        String joinTimeline = JoinTiming.encoded();
+        if (bootstrapDir != null && joinTimeline != null) {
+            command.add("-D" + JoinTiming.TIMELINE_PROPERTY + "=" + joinTimeline);
+        }
+
         if (autoJoinFile != null) {
             command.add(
                     "-D"

@@ -26,6 +26,7 @@ public class StormLauncher {
 
     /** Calls {@link io.pzstorm.storm.event.core.StormEventHandler} * */
     public static void main(String[] args) {
+        long mainEnteredMs = System.currentTimeMillis();
         try {
             System.out.println("Storm version: " + StormVersion.getVersion());
             LOGGER.info("Storm version: {}", StormVersion.getVersion());
@@ -51,9 +52,11 @@ public class StormLauncher {
 
             // Retrieve the Instrumentation instance stored by StormBootstrapper.premain()
             // via reflection (bootstrap and core are in different classloaders).
+            long transformersAppliedMs = 0L;
             Instrumentation instrumentation = getInstrumentation();
             if (instrumentation != null) {
                 StormClassTransformers.applyAgentTransformers(instrumentation);
+                transformersAppliedMs = System.currentTimeMillis();
             } else {
                 LOGGER.warn(
                         "Instrumentation not available, agent-based transformers will not be applied");
@@ -64,6 +67,7 @@ public class StormLauncher {
             StormWorkshopModGate.captureGameArgs(args);
 
             StormBootstrap.loadAndRegisterMods();
+            long modsRegisteredMs = System.currentTimeMillis();
 
             classLoader.loadClass("io.pzstorm.storm.event.core.LuaEventFactory");
 
@@ -256,6 +260,27 @@ public class StormLauncher {
                 } catch (Throwable t) {
                     // kick diagnostics only; never take the client down
                     LOGGER.error("Failed to register checksum kick notice", t);
+                }
+
+                try {
+                    Class<?> joinTimeline =
+                            classLoader.loadClass("io.pzstorm.storm.client.JoinTimeline");
+                    joinTimeline.getDeclaredMethod("start").invoke(null);
+                    Method markAt =
+                            joinTimeline.getDeclaredMethod("markAt", String.class, long.class);
+                    markAt.invoke(null, "storm: main entered (bootstrap done)", mainEnteredMs);
+                    if (transformersAppliedMs != 0L) {
+                        markAt.invoke(null, "storm: transformers applied", transformersAppliedMs);
+                    }
+                    markAt.invoke(null, "storm: mods registered", modsRegisteredMs);
+                    markAt.invoke(
+                            null, "storm: handing over to the game", System.currentTimeMillis());
+                    eventDispatcher
+                            .getDeclaredMethod("registerEventHandler", Class.class)
+                            .invoke(null, joinTimeline);
+                } catch (Throwable t) {
+                    // timing diagnostics only; never take the client down
+                    LOGGER.error("Failed to start the join timeline", t);
                 }
 
                 try {

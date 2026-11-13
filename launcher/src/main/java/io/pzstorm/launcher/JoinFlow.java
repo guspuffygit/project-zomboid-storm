@@ -61,20 +61,30 @@ public final class JoinFlow {
     public static Process join(
             LauncherConfig config, ServerProfile profile, boolean forceModUpdates)
             throws IOException, InterruptedException {
-        GameProcessTracker.reapLeftover();
-        GameInstallState.warnIfUpdatePending(config);
-        ServerRequirements required = serverRequirements(config, profile);
-        updateWorkshopItems(config, profile, forceModUpdates, required);
-        boolean handoffActive = prepareAutoJoin(config, profile);
-        // after the workshop update, so the fingerprint describes what the game will load
-        String fingerprint = contentFingerprint(config, required);
-        return launch(
-                config,
-                profile,
-                handoffActive,
-                required.mods,
-                required.joinChecksums(),
-                fingerprint);
+        JoinTiming.begin();
+        try {
+            GameProcessTracker.reapLeftover();
+            GameInstallState.warnIfUpdatePending(config);
+            JoinTiming.mark("leftoverGameCheck");
+            ServerRequirements required = serverRequirements(config, profile);
+            JoinTiming.mark("serverRequirements");
+            updateWorkshopItems(config, profile, forceModUpdates, required);
+            JoinTiming.mark("workshopUpdate");
+            boolean handoffActive = prepareAutoJoin(config, profile);
+            JoinTiming.mark("autoJoinHandoff");
+            // after the workshop update, so the fingerprint describes what the game will load
+            String fingerprint = contentFingerprint(config, required);
+            JoinTiming.mark("contentFingerprint");
+            return launch(
+                    config,
+                    profile,
+                    handoffActive,
+                    required.mods,
+                    required.joinChecksums(),
+                    fingerprint);
+        } finally {
+            JoinTiming.end();
+        }
     }
 
     /**
@@ -106,6 +116,7 @@ public final class JoinFlow {
             }
         }
         WorkshopStaleScan.Scan scan = scanInstalledItems(config, items);
+        JoinTiming.mark("workshopStaleScan");
         if (scan != null) {
             List<String> stale = scan.staleInstalled();
             if (!stale.isEmpty()) {
@@ -122,6 +133,7 @@ public final class JoinFlow {
             }
         }
         repairLastJoinChecksumKick(config, items);
+        JoinTiming.mark("checksumKickRepair");
         if (items.isEmpty()) {
             Log.info("Server did not publish workshop items to pre-update.");
             return;
@@ -160,6 +172,7 @@ public final class JoinFlow {
                             + " — the game's own join flow will handle items.");
             return;
         }
+        JoinTiming.mark("steamWorkshopUpdate");
         SteamRestartRequiredException blocker = joinBlocker(result);
         if (blocker != null) {
             throw blocker;

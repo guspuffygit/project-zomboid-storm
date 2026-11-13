@@ -103,8 +103,10 @@ public final class StormFastResetLua {
             }
             String cachedScriptChecksum =
                     StormJoinChecksumCache.readScriptChecksum(StormJoinPrewarm.fingerprint());
+            JoinTimeline.mark("fast ResetLua started");
             long start = System.nanoTime();
             liteResetLua(reason, cachedScriptChecksum);
+            JoinTimeline.mark("fast ResetLua finished");
             LOGGER.info(
                     "Fast ResetLua completed in {} ms (skipped the full script/model reload)",
                     (System.nanoTime() - start) / 1_000_000L);

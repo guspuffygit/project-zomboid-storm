@@ -77,6 +77,7 @@ public final class StormPlayerProfilesOverTcp {
             }
             profile.isLoaded = true;
             ClientPlayerDB.getInstance().networkProfile = profile;
+            JoinTimeline.mark("storm tcp: player profiles received");
             LOGGER.info("Player profiles ({}) received over TCP", profile.playerCount);
         } catch (Throwable t) {
             LOGGER.error("Player profiles over TCP failed; falling back to UDP", t);

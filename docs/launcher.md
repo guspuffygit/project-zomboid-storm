@@ -529,6 +529,30 @@ The same file is copied into `storm.jar` by the core project's
 so dedicated-server operators — who never see the launcher dialog — get the
 notice in their server log.
 
+## Join timeline
+
+Every client JVM times its path from launch to the first in-game tick and prints
+one table when the join ends (in game, connect failed, or back at the main
+menu). Lines carry the `[StormJoinTimeline]` tag in `storm/main.log` and in the
+vanilla `DebugLog`.
+
+| Source | Marks |
+| --- | --- |
+| Launcher (`JoinTiming`) | Process start, join start, server requirements, workshop stale scan, Steam workshop update, auto-join handoff, content fingerprint. Passed as `-Dstorm.join.launcherTimeline`. |
+| `StormLauncher` | Game process start, Storm main entered, transformers applied, mods registered, hand-over to the game. |
+| Lua events | `OnGameBoot`, main menu, `OnConnectionStateChanged`, `OnResetLua`, `OnConnected`, map load events, `OnCreatePlayer`, `OnGameStart`. |
+| Sampler (10 ms poll) | Game state changes, `ConnectToServerState` steps, loading-screen text, loader thread start and finish, RakNet connection, checksum state, first in-game tick. |
+| Storm TCP join stages | Channel established, login, login queue, checksum, request data, player profiles, first chunk, fast ResetLua. |
+
+The table lists each mark with its offset from the first mark and the time since
+the mark before it. A second block ranks the slowest steps.
+
+`-Dstorm.join.profile=true` (launcher: extra JVM args) also samples the stacks of
+the boot thread, the game thread and the loader thread on every poll, and prints
+a call tree per game state after the table. The tree keeps `zombie.*` and
+`io.pzstorm.*` frames plus the innermost frame, and hides branches under 2% of
+the state's time.
+
 ## Headless / scripting
 
 ```
