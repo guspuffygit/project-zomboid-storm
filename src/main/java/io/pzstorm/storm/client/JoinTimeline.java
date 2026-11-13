@@ -402,6 +402,7 @@ public final class JoinTimeline {
                     if (gameSeen) {
                         sample(trees, phase + " / loader thread", loader, weight);
                     }
+                    pollMeshWait(gameThread, weight);
                 } catch (Throwable t) {
                     warnProbe("stack sample", t);
                 }
@@ -472,6 +473,72 @@ public final class JoinTimeline {
             }
         }
         return null;
+    }
+
+    private static final Map<String, Node> meshWaitTrees = new LinkedHashMap<>();
+    private static boolean meshWaitActive;
+    private static boolean meshWaitDone;
+
+    /** Samples the file workers while the game thread waits in ModelManager.initAnimationMeshes. */
+    private static void pollMeshWait(@Nullable Thread gameThread, long weight) {
+        if (meshWaitDone || gameThread == null) {
+            return;
+        }
+        boolean waiting = false;
+        for (StackTraceElement frame : gameThread.getStackTrace()) {
+            if ("initAnimationMeshes".equals(frame.getMethodName())) {
+                waiting = true;
+                break;
+            }
+        }
+        if (waiting) {
+            if (!meshWaitActive) {
+                meshWaitActive = true;
+                mark("animation mesh wait started, " + fileQueueSummary());
+            }
+            Thread[] threads = new Thread[Thread.activeCount() + 8];
+            int count = Thread.enumerate(threads);
+            for (int i = 0; i < count; i++) {
+                if (threads[i].getName().startsWith("pool-")) {
+                    sample(
+                            meshWaitTrees,
+                            "animation mesh wait / " + threads[i].getName(),
+                            threads[i],
+                            weight);
+                }
+            }
+        } else if (meshWaitActive) {
+            meshWaitDone = true;
+            mark("animation mesh wait finished, " + fileQueueSummary());
+            emitTrees(meshWaitTrees);
+            meshWaitTrees.clear();
+        }
+    }
+
+    private static String fileQueueSummary() {
+        try {
+            Object fileSystem = GameWindow.fileSystem;
+            StringBuilder out = new StringBuilder();
+            for (String name : new String[] {"inProgress", "pending"}) {
+                Field field = fileSystem.getClass().getDeclaredField(name);
+                field.setAccessible(true);
+                List<?> items = new ArrayList<>((List<?>) field.get(fileSystem));
+                Map<String, Integer> byTask = new HashMap<>();
+                for (Object item : items) {
+                    Field taskField = item.getClass().getDeclaredField("task");
+                    taskField.setAccessible(true);
+                    Object task = taskField.get(item);
+                    byTask.merge(
+                            task == null ? "null" : task.getClass().getSimpleName(),
+                            1,
+                            Integer::sum);
+                }
+                out.append(name).append('=').append(items.size()).append(byTask).append(' ');
+            }
+            return out.toString().trim();
+        } catch (Throwable t) {
+            return "file queue unreadable: " + t;
+        }
     }
 
     private static void sample(
@@ -557,7 +624,10 @@ public final class JoinTimeline {
                             segment.get(i).name));
         }
         emit(steps.toString());
+        emitTrees(trees);
+    }
 
+    private static void emitTrees(Map<String, Node> trees) {
         for (Node tree : trees.values()) {
             StringBuilder text = new StringBuilder();
             text.append("==== stack samples: ")

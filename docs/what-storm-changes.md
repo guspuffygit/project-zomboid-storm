@@ -323,6 +323,17 @@ enables Storm-core client Java features:
   pump) until every mesh is ready or failed, bounded at 60 s with a warning
   naming the stragglers. Fails soft: any error disables the wait permanently.
 
+- **Boot waits for animation meshes behind queued textures** — the same
+  patch's entry hook (`AnimationMeshLoadFirst`, client-only). The boot pass of
+  `initAnimationMeshes` blocks the game thread until every animation mesh is
+  loaded. Mesh tasks run at file priority 6 and texture tasks at 7, so the
+  meshes queue behind every pending mod texture, and those drain slowly because
+  the workers pause while more than 50 MB of image data waits for upload. The
+  hook starts the mesh loads itself and raises their tasks to priority 8;
+  vanilla then finds each mesh in the asset table and skips its own load. On a
+  165-mod server the wait drops from about 8 s to under 1 s. Fails soft: any
+  error disables the hook and vanilla loads the meshes.
+
 - **Launcher auto-join** — `io.pzstorm.storm.client.LauncherAutoJoin`
   (registered only when the launcher passes `-Dstorm.autojoin.file=<path>`)
   reads and immediately deletes the launcher's one-shot credential handoff at
