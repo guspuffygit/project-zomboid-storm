@@ -342,6 +342,7 @@ import io.pzstorm.storm.patch.performance.WorldMapServerWriteSavefilePatch;
 import io.pzstorm.storm.patch.performance.WorldMapSymbolVisibilityMemoPatch;
 import io.pzstorm.storm.patch.performance.WorldMapSymbolsHitTestBatchPatch;
 import io.pzstorm.storm.patch.performance.WorldMapSymbolsRenderBatchPatch;
+import io.pzstorm.storm.patch.performance.WorldMapVisitedGridClampPatch;
 import io.pzstorm.storm.patch.performance.WorldMapVisitedServerUpdatePatch;
 import io.pzstorm.storm.patch.performance.WorldRegionToMetaGridFastContainsPatch;
 import io.pzstorm.storm.patch.performance.WorldSimulationUpdatePatch;
@@ -428,6 +429,7 @@ public class StormClassTransformers {
             registerTransformer(new GroundItemBatchSubmitPatch());
             registerTransformer(new GroundItemBatchFlushPatch());
             registerTransformer(new WorldMapLineStringFlushPatch());
+            registerTransformer(new WorldMapVisitedGridClampPatch());
         }
         registerTransformer(new DebugLogPatch());
         registerTransformer(new DebugLogStreamFormatPatch());
