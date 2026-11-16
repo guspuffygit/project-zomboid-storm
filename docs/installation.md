@@ -222,7 +222,10 @@ at most, one download:
   (`<zomboidDir>/storm/core/stage/<sha256-prefix>/storm.jar`), verify the
   bytes hash to exactly the published metadata, and put the staged jar on the
   classpath in place of the item's copy. Already-staged builds are reused
-  without downloading; stale stage dirs are swept.
+  without downloading; stale stage dirs are swept. The Storm Launcher stages
+  the same jar into the same dir before it starts the game
+  (`StormCorePrestage`, see `docs/launcher.md`), so a launcher-started client
+  usually finds it already there.
 - Item jar's SHA-256 **equals** the published hash, or the published version
   is not strictly higher → the item's jar loads as-is. A stale CDN object
   never downgrades a newer workshop item.

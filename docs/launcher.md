@@ -293,7 +293,14 @@ release channel. The header also shows the Storm core version the game will
 load, resolved the way the bootstrap resolves it (`StormInstallVersion`): the
 workshop item's newest `storm-<pz>_<storm>.jar`, or the CDN-staged core under
 `~/Zomboid/storm/core/stage` when that is strictly newer and the item is not a
-SNAPSHOT. Hover the label for the jar path. The launcher's own channel is an
+SNAPSHOT. Hover the label for the jar path. The launcher downloads a newer
+CDN core into that stage dir itself (`StormCorePrestage`, same rule and same
+`stage/<sha256-prefix>/storm.jar` layout as the bootstrap's `StormCoreUpdate`)
+on a background thread at startup and again in every join right after the
+workshop pre-update, and the label is re-read after each, so it shows the new
+version before the game has booted on it. The bootstrap then finds the staged
+jar by hash and skips its own download. The launcher never sweeps the core
+stage dir, because a running game maps its jar. The launcher's own channel is an
 S3 object behind CloudFront at
 `https://guspuffy.com/storm/launcher/storm-launcher.jar`.
 

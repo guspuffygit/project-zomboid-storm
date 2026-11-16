@@ -70,6 +70,8 @@ public final class JoinFlow {
             JoinTiming.mark("serverRequirements");
             updateWorkshopItems(config, profile, forceModUpdates, required);
             JoinTiming.mark("workshopUpdate");
+            StormCorePrestage.run(config.resolveBootstrapDir(config.resolveGameDir()));
+            JoinTiming.mark("stormCorePrestage");
             boolean handoffActive = prepareAutoJoin(config, profile);
             JoinTiming.mark("autoJoinHandoff");
             // after the workshop update, so the fingerprint describes what the game will load

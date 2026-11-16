@@ -12,6 +12,7 @@ import io.pzstorm.launcher.PrivacyPolicy;
 import io.pzstorm.launcher.ServerProfile;
 import io.pzstorm.launcher.ServerStore;
 import io.pzstorm.launcher.SteamRestartRequiredException;
+import io.pzstorm.launcher.StormCorePrestage;
 import io.pzstorm.launcher.StormInstallVersion;
 import java.awt.BorderLayout;
 import java.awt.Component;
@@ -108,6 +109,7 @@ public final class LauncherWindow extends JFrame {
                         ? "Game directory: " + gameDir
                         : "Game directory NOT found — open Settings and point me at Project Zomboid.");
         refreshStormVersion(gameDir);
+        prestageStormCore(gameDir);
         pack();
         setMinimumSize(new Dimension(920, 620));
         setLocationRelativeTo(null);
@@ -453,7 +455,23 @@ public final class LauncherWindow extends JFrame {
                             ? "Game directory: " + gameDir
                             : "Game directory still not found.");
             refreshStormVersion(gameDir);
+            prestageStormCore(gameDir);
         }
+    }
+
+    /** Pulls a newer CDN core off the UI thread; the header follows once it is staged. */
+    private void prestageStormCore(Path gameDir) {
+        Path bootstrapDir = config.resolveBootstrapDir(gameDir);
+        Thread worker =
+                new Thread(
+                        () -> {
+                            if (StormCorePrestage.run(bootstrapDir)) {
+                                SwingUtilities.invokeLater(() -> refreshStormVersion(gameDir));
+                            }
+                        },
+                        "storm-core-prestage");
+        worker.setDaemon(true);
+        worker.start();
     }
 
     private void refreshStormVersion(Path gameDir) {
@@ -631,7 +649,11 @@ public final class LauncherWindow extends JFrame {
                                                         "Launch failed",
                                                         JOptionPane.ERROR_MESSAGE));
                             } finally {
-                                SwingUtilities.invokeLater(() -> setBusy(false));
+                                SwingUtilities.invokeLater(
+                                        () -> {
+                                            setBusy(false);
+                                            refreshStormVersion(config.resolveGameDir());
+                                        });
                             }
                         },
                         "storm-launcher-join");

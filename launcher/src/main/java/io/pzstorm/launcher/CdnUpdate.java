@@ -94,29 +94,37 @@ public final class CdnUpdate {
         Files.createDirectories(LauncherPaths.stageDir());
         Path tmp = Files.createTempFile(LauncherPaths.stageDir(), ".download-", ".jar");
         try {
-            HttpRequest request =
-                    HttpRequest.newBuilder(URI.create(url)).timeout(DOWNLOAD_TIMEOUT).build();
-            HttpResponse<Path> response =
-                    client().send(
-                                    request,
-                                    HttpResponse.BodyHandlers.ofFile(
-                                            tmp,
-                                            StandardOpenOption.WRITE,
-                                            StandardOpenOption.TRUNCATE_EXISTING));
-            if (response.statusCode() != 200) {
-                throw new IOException("HTTP " + response.statusCode() + " downloading " + url);
-            }
-            String actual = Sha256.of(tmp);
-            if (!actual.equalsIgnoreCase(expectedSha256)) {
-                throw new IOException(
-                        "Downloaded launcher hash "
-                                + actual
-                                + " does not match published metadata "
-                                + expectedSha256);
-            }
+            downloadVerified(url, expectedSha256, tmp);
             return LauncherStage.stage(tmp);
         } finally {
             Files.deleteIfExists(tmp);
+        }
+    }
+
+    /**
+     * Writes {@code url} into {@code target}; throws unless it hashes to {@code expectedSha256}.
+     */
+    static void downloadVerified(String url, String expectedSha256, Path target)
+            throws IOException, InterruptedException {
+        HttpRequest request =
+                HttpRequest.newBuilder(URI.create(url)).timeout(DOWNLOAD_TIMEOUT).build();
+        HttpResponse<Path> response =
+                client().send(
+                                request,
+                                HttpResponse.BodyHandlers.ofFile(
+                                        target,
+                                        StandardOpenOption.WRITE,
+                                        StandardOpenOption.TRUNCATE_EXISTING));
+        if (response.statusCode() != 200) {
+            throw new IOException("HTTP " + response.statusCode() + " downloading " + url);
+        }
+        String actual = Sha256.of(target);
+        if (!actual.equalsIgnoreCase(expectedSha256)) {
+            throw new IOException(
+                    "Downloaded jar hash "
+                            + actual
+                            + " does not match published metadata "
+                            + expectedSha256);
         }
     }
 

@@ -62,7 +62,7 @@ public final class StormInstallVersion {
         }
     }
 
-    private static Installed itemJar(Path bootstrapDir) throws IOException {
+    static Installed itemJar(Path bootstrapDir) throws IOException {
         Path libDir = StaleStormJarCleanup.libDirOf(bootstrapDir);
         if (libDir == null || !Files.isDirectory(libDir)) {
             return null;
@@ -95,8 +95,7 @@ public final class StormInstallVersion {
     }
 
     private static Installed stagedJar() throws IOException {
-        Path stageRoot =
-                LauncherPaths.zomboidDir().resolve("storm").resolve("core").resolve("stage");
+        Path stageRoot = StormCorePrestage.stageDir();
         if (!Files.isDirectory(stageRoot)) {
             return null;
         }

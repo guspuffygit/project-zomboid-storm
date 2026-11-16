@@ -437,7 +437,7 @@ public final class LauncherStage {
         new ProcessBuilder(command).directory(cwd.toFile()).inheritIO().start();
     }
 
-    private static void move(Path from, Path to) throws IOException {
+    static void move(Path from, Path to) throws IOException {
         try {
             Files.move(from, to, StandardCopyOption.ATOMIC_MOVE);
         } catch (AtomicMoveNotSupportedException e) {
@@ -453,7 +453,7 @@ public final class LauncherStage {
         }
     }
 
-    private static void deleteRecursively(Path root) {
+    static void deleteRecursively(Path root) {
         try (Stream<Path> tree = Files.walk(root)) {
             tree.sorted(Comparator.reverseOrder())
                     .forEach(
