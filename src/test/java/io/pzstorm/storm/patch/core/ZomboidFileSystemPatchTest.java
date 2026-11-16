@@ -15,7 +15,8 @@ import org.junit.jupiter.api.Test;
 /**
  * Verifies that {@link ZomboidFileSystemPatch} injects the boot-mods substitution and the
  * server-first mod list hooks into {@code ZomboidFileSystem.loadMods(String)} and not into the
- * {@code loadMods(ArrayList)} overload both helpers call — a leak there would recurse.
+ * {@code loadMods(List)} overload both helpers call — a leak there would recurse. The {@code
+ * loadMods(List)} overload must dispatch {@code OnLoadModsEvent}.
  *
  * <p>Detection signal: the inlined advice calls {@code StormJoinPrewarm.substituteBootMods} and
  * {@code StormClientModList.loadForServer} via INVOKESTATIC; vanilla contains no such calls.
@@ -30,7 +31,7 @@ class ZomboidFileSystemPatchTest implements UnitTest {
 
     private static final String TARGET_METHOD = "loadMods";
     private static final String TARGET_DESC = "(Ljava/lang/String;)V";
-    private static final String SIBLING_DESC = "(Ljava/util/ArrayList;)V";
+    private static final String SIBLING_DESC = "(Ljava/util/List;)V";
 
     @Test
     void patchInjectsPrewarmIntoProfileLoadModsOnly() throws Exception {
@@ -55,8 +56,28 @@ class ZomboidFileSystemPatchTest implements UnitTest {
             assertEquals(
                     0,
                     countHelperCalls(transformed, TARGET_METHOD, SIBLING_DESC, owner, method),
-                    "Advice must not leak into loadMods(ArrayList) — the helpers call it");
+                    "Advice must not leak into loadMods(List) — the helpers call it");
         }
+    }
+
+    @Test
+    void patchDispatchesLoadModsEventFromListOverload() throws Exception {
+        byte[] rawClass = readClassBytes(TARGET_CLASS + ".class");
+        byte[] transformed = new ZomboidFileSystemPatch().transform(rawClass);
+        String dispatcher = "io/pzstorm/storm/event/core/StormEventDispatcher";
+        assertEquals(
+                0,
+                countHelperCalls(
+                        rawClass, TARGET_METHOD, SIBLING_DESC, dispatcher, "dispatchEvent"));
+        assertTrue(
+                countHelperCalls(
+                                transformed,
+                                TARGET_METHOD,
+                                SIBLING_DESC,
+                                dispatcher,
+                                "dispatchEvent")
+                        >= 1,
+                "Patched loadMods(List) must dispatch OnLoadModsEvent");
     }
 
     private byte[] readClassBytes(String resourcePath) throws Exception {

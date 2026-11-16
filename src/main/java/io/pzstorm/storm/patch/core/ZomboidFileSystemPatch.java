@@ -6,7 +6,6 @@ import io.pzstorm.storm.core.StormClassTransformer;
 import io.pzstorm.storm.event.core.StormEventDispatcher;
 import io.pzstorm.storm.event.zomboid.OnLoadModsEvent;
 import io.pzstorm.storm.util.StormEnv;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
@@ -33,7 +32,7 @@ public class ZomboidFileSystemPatch extends StormClassTransformer {
                                         ElementMatchers.named("loadMods")
                                                 .and(
                                                         ElementMatchers.takesArgument(
-                                                                0, ArrayList.class))));
+                                                                0, List.class))));
         builder =
                 builder.visit(
                         Advice.to(LoadModsProfileAdvice.class)
@@ -77,7 +76,7 @@ public class ZomboidFileSystemPatch extends StormClassTransformer {
 
     public static class LoadModsAdvice {
         @Advice.OnMethodEnter
-        public static void onEnter(@Advice.Argument(0) ArrayList<String> mods) {
+        public static void onEnter(@Advice.Argument(0) List<String> mods) {
             List<String> modsList = Objects.requireNonNullElse(mods, Collections.emptyList());
             LOGGER.debug("OnLoadMods: {}", String.join(" ", modsList));
             StormEventDispatcher.dispatchEvent(new OnLoadModsEvent(modsList));

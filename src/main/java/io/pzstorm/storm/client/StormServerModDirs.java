@@ -42,7 +42,7 @@ import zombie.network.GameClient;
  * {@code CheckMods} resolves mod dirs. This handler captures the item list there, scans each item's
  * {@code mods/} folder for mod ids, hoists those folders to the front of the installed-item search
  * order, and force-writes {@code modIdToDir} so the server's copies win. Re-applied on every {@code
- * OnLoadModsEvent} (fired at {@code loadMods(ArrayList)} entry) because connect-time {@code
+ * OnLoadModsEvent} (fired at {@code loadMods(List)} entry) because connect-time {@code
  * ZomboidFileSystem.Reset()} clears the map and nulls the folder list.
  *
  * <p>Mods the server requires that live outside its workshop items (Zomboid/mods installs, staged
@@ -105,10 +105,9 @@ public final class StormServerModDirs {
     }
 
     /**
-     * {@code loadMods(ArrayList)} entry — re-pin after connect-time {@code
-     * ZomboidFileSystem.Reset()} wiped {@code modIdToDir}, before this load resolves anything. The
-     * {@code GameClient.client} gate keeps menu/SP loads (where vanilla takes the non-client
-     * branch) on vanilla resolution.
+     * {@code loadMods(List)} entry — re-pin after connect-time {@code ZomboidFileSystem.Reset()}
+     * wiped {@code modIdToDir}, before this load resolves anything. The {@code GameClient.client}
+     * gate keeps menu/SP loads (where vanilla takes the non-client branch) on vanilla resolution.
      */
     @SubscribeEvent
     public static void onLoadMods(OnLoadModsEvent event) {

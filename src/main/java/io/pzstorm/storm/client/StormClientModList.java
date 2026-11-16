@@ -71,8 +71,8 @@ public final class StormClientModList {
     }
 
     /**
-     * The list to hand {@code ZomboidFileSystem.loadMods(ArrayList)}: {@code serverMods} as given,
-     * then the locally enabled translation mods that add nothing the server lacks.
+     * The list to hand {@code ZomboidFileSystem.loadMods(List)}: {@code serverMods} as given, then
+     * the locally enabled translation mods that add nothing the server lacks.
      */
     public static ArrayList<String> serverThenLocalTranslation(
             ZomboidFileSystem fs, List<String> serverMods) throws Exception {

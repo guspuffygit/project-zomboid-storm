@@ -5,7 +5,7 @@ import java.util.List;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
-/** Triggered when ZomboidFileSystem.loadMods(ArrayList) is called. */
+/** Triggered when ZomboidFileSystem.loadMods(List) is called. */
 @RequiredArgsConstructor
 public class OnLoadModsEvent implements ZomboidEvent {
 
