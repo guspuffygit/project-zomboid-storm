@@ -338,6 +338,7 @@ import io.pzstorm.storm.patch.performance.VirtualAnimalStridePatch;
 import io.pzstorm.storm.patch.performance.WarManagerUpdatePatch;
 import io.pzstorm.storm.patch.performance.WeatherFxScanSkipPatch;
 import io.pzstorm.storm.patch.performance.WorldMapLineStringFlushPatch;
+import io.pzstorm.storm.patch.performance.WorldMapPolygonBatchPatch;
 import io.pzstorm.storm.patch.performance.WorldMapServerWriteSavefilePatch;
 import io.pzstorm.storm.patch.performance.WorldMapSymbolVisibilityMemoPatch;
 import io.pzstorm.storm.patch.performance.WorldMapSymbolsHitTestBatchPatch;
@@ -429,6 +430,7 @@ public class StormClassTransformers {
             registerTransformer(new GroundItemBatchSubmitPatch());
             registerTransformer(new GroundItemBatchFlushPatch());
             registerTransformer(new WorldMapLineStringFlushPatch());
+            registerTransformer(new WorldMapPolygonBatchPatch());
             registerTransformer(new WorldMapVisitedGridClampPatch());
         }
         registerTransformer(new DebugLogPatch());
