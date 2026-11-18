@@ -83,6 +83,11 @@ import zombie.iso.weather.ClimateManager;
  *       entirely.
  * </ol>
  *
+ * <p>The one deliberate departure from vanilla timing is the sync cadence. {@link
+ * RainCollectorSyncThrottle} sends a container whose amount changed at most every 10 seconds and
+ * one whose amount did not change every 60 seconds, where vanilla sends every second for as long as
+ * it rains. The fluid amounts on the server are unaffected.
+ *
  * <p>{@code objectSyncLimiter.Check()} is stateful (it advances the limiter window), so it is
  * called exactly once per call, unconditionally, exactly as vanilla does — including when the
  * entity list is empty. Vanilla's {@code !GameClient.client} gate is subsumed by the advice's
@@ -221,6 +226,7 @@ public final class StormFluidContainerUpdate {
         // Stateful: advances the 1000ms sync window. Exactly one call per pass, like vanilla
         // (vanilla calls it before the entity-count check).
         boolean doSync = objectSyncLimiter.Check();
+        long nowMs = System.currentTimeMillis();
         ImmutableArray<GameEntity> entities = fluidContainerEntities.getEntities();
         long shortCircuited = 0;
         long worked = 0;
@@ -320,8 +326,13 @@ public final class StormFluidContainerUpdate {
                 }
 
                 // Coalesced sync — one full-state send after the last mutation instead of
-                // vanilla's per-branch sends; see class doc item 5.
-                if (needSync && entity instanceof IsoObject isoObject) {
+                // vanilla's per-branch sends; see class doc item 5. The per-container throttle
+                // also runs on a pass that mutated nothing, so the last fill before the rain
+                // stopped still goes out.
+                if (doSync
+                        && entity instanceof IsoObject isoObject
+                        && RainCollectorSyncThrottle.due(
+                                fluidContainer, fluidContainer.getAmount(), needSync, nowMs)) {
                     isoObject.sync();
                 }
 
