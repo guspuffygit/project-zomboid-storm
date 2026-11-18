@@ -50,8 +50,34 @@ public class ZomboidFileSystemPatch extends StormClassTransformer {
                                                     .and(
                                                             ElementMatchers.takesArgument(
                                                                     0, String.class))));
+        } else {
+            builder =
+                    builder.visit(
+                            Advice.to(AnimSetWalkSkipAdvice.class)
+                                    .on(
+                                            ElementMatchers.named("walkGameAndModFilesInternal")
+                                                    .and(ElementMatchers.takesArguments(4))
+                                                    .and(
+                                                            ElementMatchers.takesArgument(
+                                                                    0, java.io.File.class))
+                                                    .and(
+                                                            ElementMatchers.takesArgument(
+                                                                    1, String.class))));
         }
         return builder;
+    }
+
+    /**
+     * Client-only. Skips the folder probe for a root that has no {@code media/AnimSets} folder, see
+     * {@link io.pzstorm.storm.client.AnimSetRootCache}. A root the cache cannot answer for runs the
+     * vanilla body.
+     */
+    public static class AnimSetWalkSkipAdvice {
+        @Advice.OnMethodEnter(skipOn = Advice.OnNonDefaultValue.class)
+        public static boolean onEnter(
+                @Advice.Argument(0) java.io.File root, @Advice.Argument(1) String relPath) {
+            return io.pzstorm.storm.client.AnimSetRootCache.lacks(root, relPath);
+        }
     }
 
     /**
@@ -79,6 +105,7 @@ public class ZomboidFileSystemPatch extends StormClassTransformer {
         public static void onEnter(@Advice.Argument(0) List<String> mods) {
             List<String> modsList = Objects.requireNonNullElse(mods, Collections.emptyList());
             LOGGER.debug("OnLoadMods: {}", String.join(" ", modsList));
+            io.pzstorm.storm.client.AnimSetRootCache.clear();
             StormEventDispatcher.dispatchEvent(new OnLoadModsEvent(modsList));
         }
     }

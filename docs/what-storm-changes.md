@@ -209,6 +209,20 @@ enables Storm-core client Java features:
   game update that `updateSquares` still fills `updateChunks` with every
   loaded dirty chunk and that `clientProcessBuildings` has no other caller
   of `buildingsChanged`.
+- **Animation sets load behind the loading screen** — vanilla loads an
+  animation set the first time a character needs it, so the first crawler,
+  new animal species or seated player costs an 85-115 ms frame.
+  `AnimSetPreload` loads every set and action group at `OnGameStart`. Each
+  state folder lookup probes two folders per enabled mod, so
+  `ZomboidFileSystemPatch` adds client-only enter advice on
+  `walkGameAndModFilesInternal` that skips a root with no `media/AnimSets`
+  folder (`AnimSetRootCache`, dropped when the mod list reloads). The
+  preload parses about 4,000 small XML files, which took 16 s with a cold
+  Windows file cache and under 1 s warm, so `AnimSetFileWarmup` reads those
+  files on a background thread when the mod list loads. Fail-soft
+  (a failed preload logs and sets load on first use; an unanswerable root
+  runs vanilla); re-validate the name and `(File, String, boolean, visitor)`
+  signature of `walkGameAndModFilesInternal` on each game update.
 - **Lazy tile loading (on by default)** — the launcher passes
   `-Dstorm.experimental.lazytiles=true` unless *"Lazy tile loading
   (experimental)"* is unticked.

@@ -293,6 +293,21 @@ public class StormLauncher {
                     LOGGER.error("Failed to start client loading watchdog", t);
                 }
 
+                for (String prewarm :
+                        new String[] {
+                            "io.pzstorm.storm.client.AnimSetFileWarmup",
+                            "io.pzstorm.storm.client.AnimSetPreload"
+                        }) {
+                    try {
+                        eventDispatcher
+                                .getDeclaredMethod("registerEventHandler", Class.class)
+                                .invoke(null, classLoader.loadClass(prewarm));
+                    } catch (Throwable t) {
+                        // a missing prewarm only moves its work back to first use
+                        LOGGER.error("Failed to register " + prewarm, t);
+                    }
+                }
+
                 // Property name mirrors io.pzstorm.storm.client.HitchMonitor.ENABLED_PROPERTY
                 if (Boolean.getBoolean("storm.client.hitches")) {
                     try {
