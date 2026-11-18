@@ -171,6 +171,28 @@ enables Storm-core client Java features:
   the Lua function that was running, and the GC, lock and file I/O events
   inside the frame. No bytecode patch. See
   [Hitch monitor](launcher.md#hitch-monitor).
+- **Model shader cache** — `Model.CreateShader` resolves a model's shader
+  with a blocking call to the render thread, and the render thread runs every
+  texture upload queued ahead of that call first. Each new vehicle, ground-item
+  icon and static model stalled the game thread for that long, although the
+  client holds about a dozen distinct shaders. `ModelCreateShaderCachePatch`
+  keeps the shaders already resolved, keyed by name and static flag, and
+  assigns a cached one on the calling thread. The first use of each shader
+  still runs vanilla. Client bytecode patch because the wait is inside a Java
+  method with no Lua event; fail-soft (a cache failure logs once and vanilla
+  runs); re-validate `Model.CreateShader` and `ShaderManager` on each game
+  update.
+- **Texture size limit on the file worker** — model and vehicle textures
+  larger than the max-texture-size option are shrunk by
+  `TextureID.limitMaxSize`, which builds a mipmap chain on the CPU. Vanilla
+  runs it on the game thread when the loaded image is handed back.
+  `LoadImageDataShrinkPatch` runs the same downscale on the file worker that
+  decoded the image, with flags recorded by `TextureLoadRememberFlagsPatch`,
+  so the game thread receives an image already within the limit. Client
+  bytecode patches because the work sits inside the Java asset loader;
+  fail-soft (a failure logs once and vanilla shrinks on the game thread);
+  re-validate that `WorkerTextureDownscale.shrink` mirrors
+  `TextureID.limitMaxSize` on each game update.
 - **Lazy tile loading (on by default)** — the launcher passes
   `-Dstorm.experimental.lazytiles=true` unless *"Lazy tile loading
   (experimental)"* is unticked.
