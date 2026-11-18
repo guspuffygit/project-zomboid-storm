@@ -223,6 +223,10 @@ enables Storm-core client Java features:
   (a failed preload logs and sets load on first use; an unanswerable root
   runs vanilla); re-validate the name and `(File, String, boolean, visitor)`
   signature of `walkGameAndModFilesInternal` on each game update.
+- **World map street data prepared behind the loading screen** — the first
+  world map open clips and intersects every street as a 110-150 ms frame.
+  `WorldMapStreetPrewarm` does that at `OnGameStart` on the per-file street
+  data that every map window shares. No bytecode patch.
 - **Lazy tile loading (on by default)** — the launcher passes
   `-Dstorm.experimental.lazytiles=true` unless *"Lazy tile loading
   (experimental)"* is unticked.

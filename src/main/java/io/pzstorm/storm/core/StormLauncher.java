@@ -296,7 +296,8 @@ public class StormLauncher {
                 for (String prewarm :
                         new String[] {
                             "io.pzstorm.storm.client.AnimSetFileWarmup",
-                            "io.pzstorm.storm.client.AnimSetPreload"
+                            "io.pzstorm.storm.client.AnimSetPreload",
+                            "io.pzstorm.storm.client.WorldMapStreetPrewarm"
                         }) {
                     try {
                         eventDispatcher
