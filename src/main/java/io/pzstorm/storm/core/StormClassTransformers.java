@@ -17,6 +17,7 @@ import io.pzstorm.storm.patch.client.IsoObjectAdminSeeAllTargetAlphaPatch;
 import io.pzstorm.storm.patch.client.IsoWorldInventoryObjectRenderSpriteGuardPatch;
 import io.pzstorm.storm.patch.client.LoadingQueueStateTcpDrainPatch;
 import io.pzstorm.storm.patch.client.LoginQueueOverTcpPatch;
+import io.pzstorm.storm.patch.client.ModelCreateShaderCachePatch;
 import io.pzstorm.storm.patch.client.ModelManagerReloadWaitPatch;
 import io.pzstorm.storm.patch.client.PlayerDataRequestBackoffPatch;
 import io.pzstorm.storm.patch.client.PlayerProfileOverTcpPatch;
@@ -646,6 +647,7 @@ public class StormClassTransformers {
             registerTransformer(new VehicleRequestMergeFlagsPatch());
             registerTransformer(new VehicleModelAttachRetryPatch());
             registerTransformer(new ModelManagerReloadWaitPatch());
+            registerTransformer(new ModelCreateShaderCachePatch());
             registerTransformer(new VehicleTowConstraintSnapPatch());
             registerTransformer(new VehicleChunkRehomePatch());
             registerTransformer(new PacketLimitMetricsPatch());
