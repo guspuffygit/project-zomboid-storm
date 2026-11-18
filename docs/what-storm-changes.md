@@ -193,6 +193,22 @@ enables Storm-core client Java features:
   fail-soft (a failure logs once and vanilla shrinks on the game thread);
   re-validate that `WorkerTextureDownscale.shrink` mirrors
   `TextureID.limitMaxSize` on each game update.
+- **No relight for far building changes** — the server sends every
+  building-region change to every client with no distance gate. Each one
+  makes `WorldRegionToMetaGrid.clientProcessBuildings` rebuild the
+  player-built rooms of the changed cells and call
+  `LightingJNI.buildingsChanged()`, which relights and redraws every loaded
+  chunk two frames later (an 85-110 ms frame, 14 times in 3 minutes on a
+  busy server). `FarBuildingRelightSkipPatch` replaces that call with a flag
+  and makes it on exit only when `updateSquares` re-stamped at least one
+  loaded chunk. Room ids are numbered per cell and only rebuilt cells
+  renumber, so an empty `updateChunks` means no loaded square changed room.
+  Client bytecode patch because the decision sits inside the rebuild;
+  fail-soft (a missing field, method or call logs and leaves the class
+  vanilla, and a rebuild that throws still relights); re-validate on each
+  game update that `updateSquares` still fills `updateChunks` with every
+  loaded dirty chunk and that `clientProcessBuildings` has no other caller
+  of `buildingsChanged`.
 - **Lazy tile loading (on by default)** — the launcher passes
   `-Dstorm.experimental.lazytiles=true` unless *"Lazy tile loading
   (experimental)"* is unticked.

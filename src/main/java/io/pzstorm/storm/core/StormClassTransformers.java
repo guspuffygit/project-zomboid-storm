@@ -9,6 +9,7 @@ import io.pzstorm.storm.patch.client.ChecksumOverTcpPatch;
 import io.pzstorm.storm.patch.client.ChunkRequestOverTcpPatch;
 import io.pzstorm.storm.patch.client.CombatManagerBallisticsNullGuardPatch;
 import io.pzstorm.storm.patch.client.CoreResetLuaPatch;
+import io.pzstorm.storm.patch.client.FarBuildingRelightSkipPatch;
 import io.pzstorm.storm.patch.client.GameClientStartClientRetryPatch;
 import io.pzstorm.storm.patch.client.ImageDataCreateSteamAvatarLeakPatch;
 import io.pzstorm.storm.patch.client.IsoBulletTracerEffectsConfigNullGuardPatch;
@@ -652,6 +653,7 @@ public class StormClassTransformers {
             registerTransformer(new ModelCreateShaderCachePatch());
             registerTransformer(new TextureLoadRememberFlagsPatch());
             registerTransformer(new LoadImageDataShrinkPatch());
+            registerTransformer(new FarBuildingRelightSkipPatch());
             registerTransformer(new VehicleTowConstraintSnapPatch());
             registerTransformer(new VehicleChunkRehomePatch());
             registerTransformer(new PacketLimitMetricsPatch());
