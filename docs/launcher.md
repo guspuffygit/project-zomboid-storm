@@ -560,6 +560,32 @@ a call tree per game state after the table. The tree keeps `zombie.*` and
 `io.pzstorm.*` frames plus the innermost frame, and hides branches under 2% of
 the state's time.
 
+## Hitch monitor
+
+`-Dstorm.client.hitches=true` (launcher: extra JVM args) records every in-game
+frame that runs far longer than the frames around it. Reports go to
+`<STORM_LOG_DIR>/storm/hitches.log` (25 MB cap, one rolled archive).
+
+| Part | Behavior |
+| --- | --- |
+| Frame clock | `OnTickEvenPaused` fires once per in-game frame on the game thread. The gap between two of them is one frame. |
+| Hitch rule | A frame is a hitch at 50 ms or twice the typical frame, whichever is longer. `-Dstorm.client.hitches.thresholdMs=<n>` changes the 50. The typical frame is a moving average, so a lasting slowdown stops counting as a hitch. |
+| Stack samples | A watchdog thread samples the game thread (`MainThread`) and the render thread (`main`) every 2 ms, and only while a frame is at least 20 ms and 1.5 typical frames in. Frames on time cost one clock read. |
+| Lua frames | Each sample taken inside Kahlua also records the running Lua function and the event callback it started from, with the workshop id and mod path. |
+| JVM events | An in-process JFR stream keeps GC cycles, GC pauses, ZGC allocation stalls, safepoint operations, lock waits, waits and sleeps on the two frame threads, file reads and writes over 5 ms, long JIT compiles, and CPU load. A report lists the events inside its frame. |
+
+Each report starts with one line that can be counted with `grep`:
+
+```
+HITCH 212 ms typical=6.9 ms game=IsoChunk.doLoadGridsquare(71%) render=SpriteRenderer.waitForReadyState(96%) lua=... luaEvent=... pos=10712,9844,0 heap=1432/3072MB samples=88
+```
+
+`game=` and `render=` name the deepest frame that holds at least half of that
+thread's samples. `lua=` is the Lua function seen most often and `luaEvent=`
+is the event callback it ran under. Call trees for both threads, the Lua functions and the JVM
+events follow. A report is written 2.5 s after its frame so the JFR stream can
+flush.
+
 ## Headless / scripting
 
 ```

@@ -293,6 +293,21 @@ public class StormLauncher {
                     LOGGER.error("Failed to start client loading watchdog", t);
                 }
 
+                // Property name mirrors io.pzstorm.storm.client.HitchMonitor.ENABLED_PROPERTY
+                if (Boolean.getBoolean("storm.client.hitches")) {
+                    try {
+                        Class<?> hitchMonitor =
+                                classLoader.loadClass("io.pzstorm.storm.client.HitchMonitor");
+                        hitchMonitor.getDeclaredMethod("start").invoke(null);
+                        eventDispatcher
+                                .getDeclaredMethod("registerEventHandler", Class.class)
+                                .invoke(null, hitchMonitor);
+                    } catch (Throwable t) {
+                        // diagnostics only; never take the client down
+                        LOGGER.error("Failed to start the hitch monitor", t);
+                    }
+                }
+
                 try {
                     classLoader
                             .loadClass("io.pzstorm.storm.client.StormTcpChannel")

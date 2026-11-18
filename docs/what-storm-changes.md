@@ -165,6 +165,12 @@ vanilla mod-distribution flow and talk back to the server over
 additionally run Storm itself (the launcher passes the agent flags), which
 enables Storm-core client Java features:
 
+- **Hitch monitor (opt-in)** — `-Dstorm.client.hitches=true` writes a report
+  to `storm/hitches.log` for every in-game frame that runs far longer than the
+  frames around it. A report holds call trees of the game and render threads,
+  the Lua function that was running, and the GC, lock and file I/O events
+  inside the frame. No bytecode patch. See
+  [Hitch monitor](launcher.md#hitch-monitor).
 - **Lazy tile loading (on by default)** — the launcher passes
   `-Dstorm.experimental.lazytiles=true` unless *"Lazy tile loading
   (experimental)"* is unticked.
