@@ -4,6 +4,7 @@ import static io.pzstorm.storm.logging.StormLogger.LOGGER;
 
 import io.pzstorm.storm.event.core.PacketEventDispatcher;
 import io.pzstorm.storm.mod.ZomboidMod;
+import io.pzstorm.storm.patch.client.BallisticsTargetBoneCountClampPatch;
 import io.pzstorm.storm.patch.client.ChecksumOverTcpPatch;
 import io.pzstorm.storm.patch.client.ChunkRequestOverTcpPatch;
 import io.pzstorm.storm.patch.client.CombatManagerBallisticsNullGuardPatch;
@@ -652,6 +653,7 @@ public class StormClassTransformers {
             registerTransformer(new IsoObjectAdminSeeAllTargetAlphaPatch());
             registerTransformer(new IsoWorldInventoryObjectRenderSpriteGuardPatch());
             registerTransformer(new CombatManagerBallisticsNullGuardPatch());
+            registerTransformer(new BallisticsTargetBoneCountClampPatch());
             registerTransformer(new IsoFallingClothingDropNullGuardPatch());
             registerTransformer(new IsoBulletTracerEffectsConfigNullGuardPatch());
             registerTransformer(new RequestDataOverTcpPatch());
