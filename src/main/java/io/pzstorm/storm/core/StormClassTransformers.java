@@ -406,6 +406,14 @@ public class StormClassTransformers {
     private static final Map<StormClassTransformer, String> MOD_TRANSFORMERS =
             new IdentityHashMap<>();
 
+    /** A mod transformer whose target class was defined before the transformer registered. */
+    public record LateTransformer(String modId, String transformer, String target) {}
+
+    private static final List<LateTransformer> LATE_MOD_TRANSFORMERS = new ArrayList<>();
+
+    /** Makes {@link #collectTransformers} throw once it has logged every late transformer. */
+    public static final String FAIL_ON_LATE_PROPERTY = "storm.transformers.failOnLate";
+
     /** Class names for which {@link #applyAll} has actually applied at least one transformer. */
     private static final Set<String> TRANSFORMED_CLASSES = ConcurrentHashMap.newKeySet();
 
@@ -894,6 +902,8 @@ public class StormClassTransformers {
     }
 
     public static void collectTransformers() {
+        List<String> collectedMods = new ArrayList<>();
+        List<LateTransformer> late = new ArrayList<>();
         for (Map.Entry<String, ZomboidMod> entry :
                 StormModRegistry.getRegisteredModsById().entrySet()) {
             String modId = entry.getKey();
@@ -904,14 +914,72 @@ public class StormClassTransformers {
                 StormModRegistry.disableMod(modId, "getClassTransformers", e);
                 continue;
             }
+            collectedMods.add(modId);
             if (transformers != null) {
                 for (StormClassTransformer transformer : transformers) {
                     registerTransformer(transformer);
                     MOD_TRANSFORMERS.put(transformer, modId);
+                    LateTransformer lateTransformer =
+                            warnIfRegisteredLate(transformer, modId, collectedMods);
+                    if (lateTransformer != null) {
+                        late.add(lateTransformer);
+                    }
                 }
             }
         }
         errorIfTargetsAlreadyLoaded();
+        if (!late.isEmpty() && Boolean.getBoolean(FAIL_ON_LATE_PROPERTY)) {
+            throw new IllegalStateException(
+                    late.size()
+                            + " mod transformer(s) registered after their target class was loaded"
+                            + " and will never apply (-D"
+                            + FAIL_ON_LATE_PROPERTY
+                            + "=true): "
+                            + late);
+        }
+    }
+
+    /**
+     * A class is woven once, when {@link StormClassLoader} defines it, with the transformers
+     * registered at that moment. A mod transformer that registers after its target is defined never
+     * applies, even when other transformers did apply to that class. The class was loaded while one
+     * of {@code collectedMods} built its transformers, because the verifier loads the game types a
+     * patch class uses in its own methods when that class links.
+     */
+    private static LateTransformer warnIfRegisteredLate(
+            StormClassTransformer transformer, String modId, List<String> collectedMods) {
+        String target = transformer.getClassName();
+        if (!isDefinedByStormLoader(target)) {
+            return null;
+        }
+        LateTransformer late =
+                new LateTransformer(modId, transformer.getClass().getSimpleName(), target);
+        String name = late.transformer();
+        LATE_MOD_TRANSFORMERS.add(late);
+        LOGGER.warn(
+                "Transformer {} from mod {} will NEVER apply: its target {} was already loaded"
+                        + " before the transformer registered. One of these mods loaded it while"
+                        + " building its transformers: {}. A patch class must not use the game"
+                        + " types of any transformer target in its own methods (move that logic"
+                        + " to a separate class, see NetTimedActionPacketFix).",
+                name,
+                modId,
+                target,
+                collectedMods);
+        return late;
+    }
+
+    private static boolean isDefinedByStormLoader(String className) {
+        ClassLoader loader = StormClassTransformers.class.getClassLoader();
+        return loader instanceof StormClassLoader stormLoader
+                && stormLoader.isClassLoaded(className)
+                && !StormClassLoader.isBlacklistedClass(className)
+                && !StormClassLoader.isJdkRuntimeClass(className);
+    }
+
+    /** Mod transformers that registered after their target class was defined. */
+    public static List<LateTransformer> getLateModTransformers() {
+        return List.copyOf(LATE_MOD_TRANSFORMERS);
     }
 
     /** Removes every transformer the mod contributed. Classes already woven stay as they are. */
@@ -923,6 +991,7 @@ public class StormClassTransformers {
             }
         }
         MOD_TRANSFORMERS.keySet().removeAll(dropped);
+        LATE_MOD_TRANSFORMERS.removeIf(late -> modId.equals(late.modId()));
         for (List<StormClassTransformer> list : TRANSFORMERS.values()) {
             list.removeAll(dropped);
         }

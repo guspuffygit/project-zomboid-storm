@@ -61,7 +61,13 @@ class StormClassTransformersTest implements IntegrationTest {
     void cleanupRegistry() throws ReflectiveOperationException {
         Map<String, Object> registry = (Map<String, Object>) MOD_REGISTRY_MAP.get(null);
         for (String modId :
-                List.of("test-transformer-mod", "test-throwing-mod", "security-patches")) {
+                List.of(
+                        "test-transformer-mod",
+                        "test-throwing-mod",
+                        "test-early-mod",
+                        "test-transformer-mod-2",
+                        "test-late-mod",
+                        "security-patches")) {
             registry.remove(modId);
             DROP_TRANSFORMERS.invoke(null, modId);
         }
@@ -175,6 +181,78 @@ class StormClassTransformersTest implements IntegrationTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void collectTransformers_shouldReportTransformerRegisteredAfterItsTargetLoaded()
+            throws ReflectiveOperationException {
+
+        Method getLate = STORM_CLASS_TRANSFORMERS.getDeclaredMethod("getLateModTransformers");
+        Map<String, Object> registry = (Map<String, Object>) MOD_REGISTRY_MAP.get(null);
+
+        registry.put(
+                "test-transformer-mod",
+                newMod("com.sentientsimulations.storm.core.TestTransformerMod"));
+        COLLECT_TRANSFORMERS.invoke(null);
+        Assertions.assertEquals(
+                List.of(),
+                getLate.invoke(null),
+                "A transformer whose target is not loaded yet is on time");
+
+        // The target loads with an on-time transformer applied, as IsoGameCharacter does with
+        // Storm's own patches, so getLoadedUntransformedTargets() stays empty for it.
+        registry.put(
+                "test-early-mod",
+                newMod("com.sentientsimulations.storm.core.TestLateTransformerMod"));
+        COLLECT_TRANSFORMERS.invoke(null);
+        Class.forName(TestLateTransformerMod.TARGET_CLASS, false, StormBootstrap.CLASS_LOADER);
+        registry.remove("test-early-mod");
+        Assertions.assertEquals(List.of(), getLate.invoke(null));
+        Assertions.assertTrue(
+                ((java.util.Set<String>)
+                                STORM_CLASS_TRANSFORMERS
+                                        .getDeclaredMethod("getTransformedClasses")
+                                        .invoke(null))
+                        .contains(TestLateTransformerMod.TARGET_CLASS));
+        Assertions.assertFalse(
+                ((List<String>)
+                                STORM_CLASS_TRANSFORMERS
+                                        .getDeclaredMethod("getLoadedUntransformedTargets")
+                                        .invoke(null))
+                        .contains(TestLateTransformerMod.TARGET_CLASS));
+
+        registry.put(
+                "test-late-mod",
+                newMod("com.sentientsimulations.storm.core.TestLateTransformerMod"));
+        registry.put(
+                "test-transformer-mod-2",
+                newMod("com.sentientsimulations.storm.core.TestTransformerMod"));
+        InvocationTargetException thrown =
+                Assertions.assertThrows(
+                        InvocationTargetException.class,
+                        () -> withFailOnLate(() -> COLLECT_TRANSFORMERS.invoke(null)));
+        Assertions.assertEquals(
+                "java.lang.IllegalStateException", thrown.getCause().getClass().getName());
+        Assertions.assertTrue(
+                thrown.getCause().getMessage().contains("modId=test-late-mod"),
+                thrown.getCause().getMessage());
+        Assertions.assertEquals(
+                2,
+                ((List<?>) GET_REGISTERED.invoke(null, TestLateTransformerMod.TARGET_CLASS)).size(),
+                "The throw comes after every transformer is registered and logged");
+        DROP_TRANSFORMERS.invoke(null, "test-late-mod");
+
+        Assertions.assertEquals(List.of(), getLate.invoke(null));
+        COLLECT_TRANSFORMERS.invoke(null);
+
+        List<?> late = (List<?>) getLate.invoke(null);
+        Assertions.assertEquals(1, late.size(), "Late transformers: " + late);
+        Assertions.assertEquals(
+                "LateTransformer[modId=test-late-mod, transformer=LateTransformer, target="
+                        + TestLateTransformerMod.TARGET_CLASS
+                        + "]",
+                late.get(0).toString());
+    }
+
+    @Test
     void collectTransformers_shouldNotFailWithNoMods() {
         // With no test mods injected, collectTransformers should complete without error
         Assertions.assertDoesNotThrow(() -> COLLECT_TRANSFORMERS.invoke(null));
@@ -188,6 +266,16 @@ class StormClassTransformersTest implements IntegrationTest {
 
     private interface ReflectiveAction {
         void run() throws ReflectiveOperationException;
+    }
+
+    private static void withFailOnLate(ReflectiveAction action)
+            throws ReflectiveOperationException {
+        System.setProperty("storm.transformers.failOnLate", "true");
+        try {
+            action.run();
+        } finally {
+            System.clearProperty("storm.transformers.failOnLate");
+        }
     }
 
     private static void withStormServer(boolean isServer, ReflectiveAction action)
