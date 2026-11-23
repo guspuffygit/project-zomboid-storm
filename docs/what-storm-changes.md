@@ -326,6 +326,17 @@ enables Storm-core client Java features:
   which re-rolls the port each time, and fires `OnConnectFailed` if every
   draw fails or if the failure was in `Connect` rather than the bind.
 
+- **"Loading" line during the player-connect wait** — after the world loads,
+  `IngameState.enter()` sends player-connect and spins on `Thread.sleep(10)`
+  until the server's reply arrives. Nothing renders in that loop. On a slow
+  link the reply sits behind the load-end burst for minutes, and players read
+  the black screen as a crash and close the game.
+  `PlayerConnectWaitScreenPatch` replaces the loop's `Thread.sleep` call with
+  `PlayerConnectWaitScreen.sleep`, which draws a pulsing "Loading..." frame
+  once the wait passes one second. It uses no network. Re-validate on a PZ
+  update that `enter()` still holds exactly one `Thread.sleep` call, inside
+  that loop.
+
 - **Loading stall diagnostics** — `ClientLoadingWatchdog` samples the
   multiplayer loader thread, whose asset waits have no timeout, and dumps
   loader and main-thread stacks plus the file-system task queues once

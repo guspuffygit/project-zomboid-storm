@@ -21,6 +21,7 @@ import io.pzstorm.storm.patch.client.LoadingQueueStateTcpDrainPatch;
 import io.pzstorm.storm.patch.client.LoginQueueOverTcpPatch;
 import io.pzstorm.storm.patch.client.ModelCreateShaderCachePatch;
 import io.pzstorm.storm.patch.client.ModelManagerReloadWaitPatch;
+import io.pzstorm.storm.patch.client.PlayerConnectWaitScreenPatch;
 import io.pzstorm.storm.patch.client.PlayerDataRequestBackoffPatch;
 import io.pzstorm.storm.patch.client.PlayerProfileOverTcpPatch;
 import io.pzstorm.storm.patch.client.RequestDataOverTcpPatch;
@@ -672,6 +673,7 @@ public class StormClassTransformers {
             registerTransformer(new LoadingQueueStateTcpDrainPatch());
             registerTransformer(new ChecksumOverTcpPatch());
             registerTransformer(new GameClientStartClientRetryPatch());
+            registerTransformer(new PlayerConnectWaitScreenPatch());
             registerTransformer(new WorldRegionToMetaGridFastContainsPatch());
             registerTransformer(new ImageDataCreateSteamAvatarLeakPatch());
         }
