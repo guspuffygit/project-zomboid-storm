@@ -312,6 +312,18 @@ public class StormLauncher {
                     }
                 }
 
+                try {
+                    eventDispatcher
+                            .getDeclaredMethod("registerEventHandler", Class.class)
+                            .invoke(
+                                    null,
+                                    classLoader.loadClass(
+                                            "io.pzstorm.storm.advice.soundstream.StormSoundStreams"));
+                } catch (Throwable t) {
+                    // without the sweep, finished sound streams stay open until the game exits
+                    LOGGER.error("Failed to register the sound stream sweep", t);
+                }
+
                 // Property name mirrors io.pzstorm.storm.client.HitchMonitor.ENABLED_PROPERTY
                 if (Boolean.getBoolean("storm.client.hitches")) {
                     try {

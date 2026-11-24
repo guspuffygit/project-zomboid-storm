@@ -319,6 +319,7 @@ import io.pzstorm.storm.patch.performance.ServerMapReleventNowFastContainsPatch;
 import io.pzstorm.storm.patch.performance.ServerMapSaveAllPatch;
 import io.pzstorm.storm.patch.performance.ServerPlayerDBSavePatch;
 import io.pzstorm.storm.patch.performance.ServerTickPatch;
+import io.pzstorm.storm.patch.performance.SoundEmitterStreamLoadPatch;
 import io.pzstorm.storm.patch.performance.SpriteRenderStateLazyPagePatch;
 import io.pzstorm.storm.patch.performance.SpriteRendererFrameFencePatch;
 import io.pzstorm.storm.patch.performance.SpriteRendererRingBufferSizingPatch;
@@ -445,6 +446,7 @@ public class StormClassTransformers {
             registerTransformer(new GroundItemBatchSubmitPatch());
             registerTransformer(new GroundItemBatchFlushPatch());
             registerTransformer(new TreeBatchFlushPatch());
+            registerTransformer(new SoundEmitterStreamLoadPatch());
             registerTransformer(new WorldMapLineStringFlushPatch());
             registerTransformer(new WorldMapPolygonBatchPatch());
             registerTransformer(new WorldMapVisitedGridClampPatch());
