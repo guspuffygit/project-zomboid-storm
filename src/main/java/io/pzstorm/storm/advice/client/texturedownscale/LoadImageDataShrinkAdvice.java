@@ -1,5 +1,6 @@
 package io.pzstorm.storm.advice.client.texturedownscale;
 
+import io.pzstorm.storm.advice.client.texturecompress.StormTextureCompress;
 import net.bytebuddy.asm.Advice;
 import net.bytebuddy.implementation.bytecode.assign.Assigner;
 
@@ -11,5 +12,6 @@ public class LoadImageDataShrinkAdvice {
             @Advice.FieldValue("imageName") String imageName,
             @Advice.Return(readOnly = false, typing = Assigner.Typing.DYNAMIC) Object result) {
         result = WorkerTextureDownscale.shrink(imageName, result);
+        StormTextureCompress.precompress(result);
     }
 }
