@@ -21,8 +21,11 @@ import net.bytebuddy.pool.TypePool;
  *       and the two {@code glBlendFunc} calls of {@code renderTree} go to {@link
  *       io.pzstorm.storm.advice.treebatch.StormTreeBatch}, which skips the flush of a tree drawn
  *       without the stencil test and draws the pending batch before immediate GL state changes;
- *   <li>the {@code VBORenderer.addQuad} call of {@code renderTexture} goes to the helper, which
- *       moves the vertices into the space of the first tree of the batch;
+ *   <li>the run calls of {@code renderTexture} ({@code startRun}, {@code setMode}, {@code
+ *       setTextureID}, {@code setMinMagFilters}, {@code setDepthTest}, {@code setUserDepth}, {@code
+ *       addQuad}, {@code endRun}) go to the helper, which moves the vertices into the space of the
+ *       first tree of the batch, folds {@code userDepth} into them and keeps one run open across
+ *       consecutive quads of one texture;
  *   <li>{@code render()} resets the helper on entry, and its {@code projectionMatrixStack.pop()}
  *       goes to the helper, which draws what is still pending first.
  * </ul>
@@ -43,7 +46,9 @@ import net.bytebuddy.pool.TypePool;
  * after the tree loop; {@code VBORenderer.flush} still replaying its runs in order and reading the
  * model-view matrix from the top of the stack per run; {@code VBORenderer.hasRoomFor(int)}; the
  * {@code vboRenderer_PositionColorUV} vertex shader still using the position only through {@code
- * ModelViewProjection}.
+ * ModelViewProjection} and adding {@code 2 * userDepth} to the clip-space z; the tree projection
+ * still being orthographic; the plain passes of {@code renderTexture} still leaving the run's
+ * program and uniforms at their defaults.
  */
 public class TreeBatchFlushPatch extends StormClassTransformer {
 
@@ -55,6 +60,17 @@ public class TreeBatchFlushPatch extends StormClassTransformer {
     static final String MATRIX_STACK_INTERNAL = MATRIX_STACK.replace('.', '/');
     static final String GL11 = "org.lwjgl.opengl.GL11";
     static final String GL11_INTERNAL = GL11.replace('.', '/');
+
+    static final String[] RUN_CALLS = {
+        "startRun",
+        "setMode",
+        "setTextureID",
+        "setMinMagFilters",
+        "setDepthTest",
+        "setUserDepth",
+        "addQuad",
+        "endRun"
+    };
 
     private static final String RENDER_ADVICE =
             "io.pzstorm.storm.advice.treebatch.TreeBatchRenderAdvice";
@@ -84,8 +100,10 @@ public class TreeBatchFlushPatch extends StormClassTransformer {
         WeaveCheck.require(woven, "renderTree", null, GL11_INTERNAL, "glEnable", 0);
         WeaveCheck.require(woven, "renderTree", null, GL11_INTERNAL, "glDisable", 0);
         WeaveCheck.require(woven, "renderTree", null, GL11_INTERNAL, "glBlendFunc", 0);
-        WeaveCheck.require(woven, "renderTexture", null, HELPER_INTERNAL, "addQuad", 1);
-        WeaveCheck.require(woven, "renderTexture", null, VBO_RENDERER_INTERNAL, "addQuad", 0);
+        for (String call : RUN_CALLS) {
+            WeaveCheck.require(woven, "renderTexture", null, HELPER_INTERNAL, call, 1);
+            WeaveCheck.require(woven, "renderTexture", null, VBO_RENDERER_INTERNAL, call, 0);
+        }
         WeaveCheck.require(woven, "render", "()V", HELPER_INTERNAL, "beginRender", 1);
         WeaveCheck.require(woven, "render", "()V", HELPER_INTERNAL, "endRender", 1);
         WeaveCheck.require(woven, "render", "()V", MATRIX_STACK_INTERNAL, "pop", 0);
@@ -110,6 +128,20 @@ public class TreeBatchFlushPatch extends StormClassTransformer {
                                 .on(ElementMatchers.named("renderTree")))
                 .visit(
                         MemberSubstitution.relaxed()
+                                .method(declared("startRun", 1, VBO_RENDERER))
+                                .replaceWith(helperMethod(helper, "startRun"))
+                                .method(declared("setMode", 1, VBO_RENDERER))
+                                .replaceWith(helperMethod(helper, "setMode"))
+                                .method(declared("setTextureID", 1, VBO_RENDERER))
+                                .replaceWith(helperMethod(helper, "setTextureID"))
+                                .method(declared("setMinMagFilters", 2, VBO_RENDERER))
+                                .replaceWith(helperMethod(helper, "setMinMagFilters"))
+                                .method(declared("setDepthTest", 1, VBO_RENDERER))
+                                .replaceWith(helperMethod(helper, "setDepthTest"))
+                                .method(declared("setUserDepth", 1, VBO_RENDERER))
+                                .replaceWith(helperMethod(helper, "setUserDepth"))
+                                .method(declared("endRun", 0, VBO_RENDERER))
+                                .replaceWith(helperMethod(helper, "endRun"))
                                 .method(declared("addQuad", 24, VBO_RENDERER))
                                 .replaceWith(helperMethod(helper, "addQuad"))
                                 .on(ElementMatchers.named("renderTexture")))

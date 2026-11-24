@@ -39,7 +39,9 @@ class TreeBatchFlushPatchTest implements UnitTest {
         assertEquals(1, WeaveCheck.count(raw, "renderTree", null, GL11, "glEnable"));
         assertEquals(1, WeaveCheck.count(raw, "renderTree", null, GL11, "glDisable"));
         assertEquals(2, WeaveCheck.count(raw, "renderTree", null, GL11, "glBlendFunc"));
-        assertEquals(1, WeaveCheck.count(raw, "renderTexture", null, VBO, "addQuad"));
+        for (String call : TreeBatchFlushPatch.RUN_CALLS) {
+            assertEquals(1, WeaveCheck.count(raw, "renderTexture", null, VBO, call), call);
+        }
         assertEquals(1, WeaveCheck.count(raw, "render", "()V", STACK, "pop"));
         assertThrows(IllegalStateException.class, () -> TreeBatchFlushPatch.requireShape(raw));
     }
@@ -54,7 +56,10 @@ class TreeBatchFlushPatchTest implements UnitTest {
         assertEquals(1, WeaveCheck.count(woven, "renderTree", null, HELPER, "glEnable"));
         assertEquals(1, WeaveCheck.count(woven, "renderTree", null, HELPER, "glDisable"));
         assertEquals(2, WeaveCheck.count(woven, "renderTree", null, HELPER, "glBlendFunc"));
-        assertEquals(1, WeaveCheck.count(woven, "renderTexture", null, HELPER, "addQuad"));
+        for (String call : TreeBatchFlushPatch.RUN_CALLS) {
+            assertEquals(1, WeaveCheck.count(woven, "renderTexture", null, HELPER, call), call);
+            assertEquals(0, WeaveCheck.count(woven, "renderTexture", null, VBO, call), call);
+        }
         assertEquals(1, WeaveCheck.count(woven, "render", "()V", HELPER, "beginRender"));
         assertEquals(1, WeaveCheck.count(woven, "render", "()V", HELPER, "endRender"));
         assertEquals(0, WeaveCheck.count(woven, null, null, VBO, "flush"));

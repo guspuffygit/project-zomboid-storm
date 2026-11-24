@@ -10,8 +10,8 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * A vertex moved into the reference tree's space and drawn with the reference matrix must land
- * where the vertex's own matrix would have put it.
+ * A vertex moved into the reference tree's space and drawn with the reference matrix and a zero
+ * {@code userDepth} must land where its own matrix and its own {@code userDepth} put it.
  */
 class StormTreeBatchTest implements UnitTest {
 
@@ -32,6 +32,8 @@ class StormTreeBatchTest implements UnitTest {
         Matrix4f reference = treeMatrix(3.5F, -7.25F, 0.0F);
         Matrix4d referenceInverse = new Matrix4d(reference).invert();
         float[][] trees = {{3.5F, -7.25F, 0.0F}, {-28.0F, 31.5F, 1.0F}, {40.25F, 12.0F, -2.0F}};
+        Vector3d axis = StormTreeBatch.depthAxis(projection, reference, new Vector3d());
+        float userDepth = -0.0137F;
         float[][] vertices = {{-2.1F, 6.5F, 0.0F}, {4.9F, 0.0F, 0.0F}, {0.0F, 0.0F, 0.0F}};
 
         for (float[] tree : trees) {
@@ -42,7 +44,10 @@ class StormTreeBatchTest implements UnitTest {
                         new Matrix4f(projection)
                                 .mul(own)
                                 .transformPosition(new Vector3f(v[0], v[1], v[2]));
-                Vector3d moved = rel.transformPosition(new Vector3d(v[0], v[1], v[2]));
+                expected.z += 2.0F * userDepth;
+                Vector3d moved =
+                        rel.transformPosition(new Vector3d(v[0], v[1], v[2]))
+                                .add(new Vector3d(axis).mul(2.0 * userDepth));
                 Vector3f actual =
                         new Matrix4f(projection)
                                 .mul(reference)
