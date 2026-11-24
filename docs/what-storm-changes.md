@@ -209,10 +209,12 @@ enables Storm-core client Java features:
   game update that `updateSquares` still fills `updateChunks` with every
   loaded dirty chunk and that `clientProcessBuildings` has no other caller
   of `buildingsChanged`.
-- **Animation sets load behind the loading screen** — vanilla loads an
-  animation set the first time a character needs it, so the first crawler,
-  new animal species or seated player costs an 85-115 ms frame.
-  `AnimSetPreload` loads every set and action group at `OnGameStart`. Each
+- **Animation sets load behind the loading screen (opt-in)** — vanilla
+  loads an animation set the first time a character needs it, so the first
+  crawler, new animal species or seated player costs an 85-115 ms frame.
+  With `-Dstorm.client.animsetpreload=true`, `AnimSetPreload` loads every
+  set and action group at `OnGameStart`. It is off by default because a cold
+  file cache adds about 16 s to the join. Each
   state folder lookup probes two folders per enabled mod, so
   `ZomboidFileSystemPatch` adds client-only enter advice on
   `walkGameAndModFilesInternal` that skips a root with no `media/AnimSets`

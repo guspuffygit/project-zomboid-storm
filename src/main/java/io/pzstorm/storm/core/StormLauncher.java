@@ -7,6 +7,8 @@ import io.pzstorm.storm.util.StormEnv;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.dynamic.loading.ClassLoadingStrategy;
 import net.bytebuddy.implementation.FixedValue;
@@ -293,12 +295,13 @@ public class StormLauncher {
                     LOGGER.error("Failed to start client loading watchdog", t);
                 }
 
-                for (String prewarm :
-                        new String[] {
-                            "io.pzstorm.storm.client.AnimSetFileWarmup",
-                            "io.pzstorm.storm.client.AnimSetPreload",
-                            "io.pzstorm.storm.client.WorldMapStreetPrewarm"
-                        }) {
+                List<String> prewarms = new ArrayList<>();
+                if (Boolean.getBoolean("storm.client.animsetpreload")) {
+                    prewarms.add("io.pzstorm.storm.client.AnimSetFileWarmup");
+                    prewarms.add("io.pzstorm.storm.client.AnimSetPreload");
+                }
+                prewarms.add("io.pzstorm.storm.client.WorldMapStreetPrewarm");
+                for (String prewarm : prewarms) {
                     try {
                         eventDispatcher
                                 .getDeclaredMethod("registerEventHandler", Class.class)
