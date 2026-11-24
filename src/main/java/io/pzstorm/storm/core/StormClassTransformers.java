@@ -290,6 +290,8 @@ import io.pzstorm.storm.patch.performance.PuddleShaderSourceRewritePatch;
 import io.pzstorm.storm.patch.performance.RCONServerUpdatePatch;
 import io.pzstorm.storm.patch.performance.RanchAnimalSpawnMetricsPatch;
 import io.pzstorm.storm.patch.performance.RandAdjustForFrameratePatch;
+import io.pzstorm.storm.patch.performance.RegionBuildingListPatch;
+import io.pzstorm.storm.patch.performance.RegionCellScanPatch;
 import io.pzstorm.storm.patch.performance.RemoveAnimalsPatch;
 import io.pzstorm.storm.patch.performance.RemoveDeadBodiesPatch;
 import io.pzstorm.storm.patch.performance.RemoveVehiclesPatch;
@@ -451,6 +453,8 @@ public class StormClassTransformers {
             registerTransformer(new SoundEmitterStreamLoadPatch());
             registerTransformer(new TextureCompressedUploadPatch());
             registerTransformer(new LoadPackImagePrecompressPatch());
+            registerTransformer(new RegionCellScanPatch());
+            registerTransformer(new RegionBuildingListPatch());
             registerTransformer(new WorldMapLineStringFlushPatch());
             registerTransformer(new WorldMapPolygonBatchPatch());
             registerTransformer(new WorldMapVisitedGridClampPatch());
