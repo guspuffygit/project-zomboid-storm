@@ -65,7 +65,26 @@ class RegionBuildingRebuildPatchTest implements UnitTest {
                         woven,
                         RegionBuildingListPatch.REBUILD,
                         null,
-                        RegionBuildingListPatch.SCAN_INTERNAL,
-                        "begin"));
+                        RegionBuildingListPatch.SPREAD_INTERNAL,
+                        "enterRebuild"));
+        assertEquals(
+                1,
+                WeaveCheck.count(
+                        woven,
+                        RegionBuildingListPatch.CREATE,
+                        null,
+                        RegionBuildingListPatch.SPREAD_INTERNAL,
+                        "skipCreate"));
+    }
+
+    @Test
+    void swapAsksTheSpreadWhileTheRebuildHasTheAuditedShape() throws Exception {
+        RegionSwapSpreadPatch.requireAuditedRebuild(
+                classBytes(RegionBuildingListPatch.TARGET_INTERNAL));
+        byte[] raw = classBytes(RegionSwapSpreadPatch.TARGET_INTERNAL);
+        assertThrows(IllegalStateException.class, () -> RegionSwapSpreadPatch.requireShape(raw));
+        byte[] woven = new RegionSwapSpreadPatch().transform(raw);
+        assertTrue(woven != raw, "the patch should weave the vanilla class, not refuse it");
+        RegionSwapSpreadPatch.requireShape(woven);
     }
 }

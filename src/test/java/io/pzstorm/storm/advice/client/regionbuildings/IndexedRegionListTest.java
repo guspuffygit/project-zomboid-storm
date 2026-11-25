@@ -107,20 +107,22 @@ class IndexedRegionListTest implements UnitTest {
         scanned.add(a);
         scanned.add(null);
         ArrayList<Object> out = new ArrayList<>();
-        StormRegionScan.store(3, -4, scanned);
-        assertFalse(StormRegionScan.serve(3, -4, out), "nothing is remembered outside a rebuild");
+        StormRegionScan.store("root", 3, -4, scanned);
+        assertFalse(
+                StormRegionScan.serve("root", 3, -4, out),
+                "nothing is remembered outside a rebuild");
         StormRegionScan.begin();
         try {
-            assertFalse(StormRegionScan.serve(3, -4, out));
-            StormRegionScan.store(3, -4, scanned);
+            assertFalse(StormRegionScan.serve("root", 3, -4, out));
+            StormRegionScan.store("root", 3, -4, scanned);
             scanned.clear();
             out.add(new Object());
-            assertTrue(StormRegionScan.serve(3, -4, out));
+            assertTrue(StormRegionScan.serve("root", 3, -4, out));
             assertEquals(java.util.Arrays.asList(a, null), out);
-            assertFalse(StormRegionScan.serve(-4, 3, out));
+            assertFalse(StormRegionScan.serve("root", -4, 3, out));
         } finally {
             StormRegionScan.end();
         }
-        assertFalse(StormRegionScan.serve(3, -4, out));
+        assertFalse(StormRegionScan.serve("root", 3, -4, out));
     }
 }

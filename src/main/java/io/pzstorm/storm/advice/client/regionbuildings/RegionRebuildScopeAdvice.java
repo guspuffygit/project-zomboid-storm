@@ -7,11 +7,11 @@ public class RegionRebuildScopeAdvice {
 
     @Advice.OnMethodEnter
     public static void onEnter() {
-        StormRegionScan.begin();
+        StormRebuildSpread.enterRebuild();
     }
 
     @Advice.OnMethodExit(onThrowable = Throwable.class)
     public static void onExit() {
-        StormRegionScan.end();
+        StormRebuildSpread.exitRebuild();
     }
 }

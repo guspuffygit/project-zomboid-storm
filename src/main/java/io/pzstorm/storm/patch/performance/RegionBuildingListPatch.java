@@ -25,8 +25,11 @@ public class RegionBuildingListPatch extends StormClassTransformer {
     static final String FIELD = "allWorldRegions";
     static final String SQUARES = "freeSquares";
     static final String REBUILD = "clientProcessBuildings";
-    static final String SCAN_INTERNAL =
-            "io/pzstorm/storm/advice/client/regionbuildings/StormRegionScan";
+    static final String CREATE = "createBuildingsFromRegions";
+    static final String SPREAD_INTERNAL =
+            "io/pzstorm/storm/advice/client/regionbuildings/StormRebuildSpread";
+    private static final String CREATE_ADVICE =
+            "io.pzstorm.storm.advice.client.regionbuildings.RegionCreateSkipAdvice";
     private static final String SCOPE_ADVICE =
             "io.pzstorm.storm.advice.client.regionbuildings.RegionRebuildScopeAdvice";
     private static final String ADVICE =
@@ -42,8 +45,9 @@ public class RegionBuildingListPatch extends StormClassTransformer {
             byte[] woven = super.transform(rawClass);
             WeaveCheck.requireFieldWrites(woven, "<init>", null, TARGET_INTERNAL, FIELD, 2);
             WeaveCheck.requireFieldWrites(woven, "<init>", null, TARGET_INTERNAL, SQUARES, 2);
-            WeaveCheck.require(woven, REBUILD, null, SCAN_INTERNAL, "begin", 1);
-            WeaveCheck.require(woven, REBUILD, null, SCAN_INTERNAL, "end", 1);
+            WeaveCheck.require(woven, REBUILD, null, SPREAD_INTERNAL, "enterRebuild", 1);
+            WeaveCheck.require(woven, REBUILD, null, SPREAD_INTERNAL, "exitRebuild", 1);
+            WeaveCheck.require(woven, CREATE, null, SPREAD_INTERNAL, "skipCreate", 1);
             return woven;
         } catch (RuntimeException e) {
             LOGGER.error(
@@ -61,6 +65,9 @@ public class RegionBuildingListPatch extends StormClassTransformer {
                                 .on(ElementMatchers.isConstructor()))
                 .visit(
                         Advice.to(typePool.describe(SCOPE_ADVICE).resolve(), locator)
-                                .on(ElementMatchers.named(REBUILD)));
+                                .on(ElementMatchers.named(REBUILD)))
+                .visit(
+                        Advice.to(typePool.describe(CREATE_ADVICE).resolve(), locator)
+                                .on(ElementMatchers.named(CREATE)));
     }
 }
