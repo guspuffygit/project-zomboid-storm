@@ -60,6 +60,7 @@ public final class StormSoundStreams {
     private static long streamsReleased;
     private static long samplesDecoded;
     private static long vanillaLoads;
+    private static long probesSkipped;
 
     private record Decoded(String path, long sound) {}
 
@@ -82,6 +83,40 @@ public final class StormSoundStreams {
         }
         vanillaLoads++;
         return manager.loadSound(file);
+    }
+
+    /**
+     * Substitute for {@code FMODManager.loadSound(String)} in {@code GameSounds.getOrCreateSound},
+     * which loads a file only to learn whether it is a sound. A large file that exists counts as
+     * one here, and its first play streams it through {@link #loadSound}.
+     */
+    public static long probeSound(FMODManager manager, String file) {
+        if (disabled || !enabled || Thread.currentThread() != GameWindow.gameThread) {
+            return manager.loadSound(file);
+        }
+        try {
+            String path = ZomboidFileSystem.instance.getAbsolutePath(file);
+            if (path != null && fileBytes(path) >= SMALL_BYTES) {
+                Long cached = sampleCache().get(path);
+                if (cached != null) {
+                    return cached;
+                }
+                probesSkipped++;
+                return 1L;
+            }
+        } catch (Throwable t) {
+            latchOff(t);
+        }
+        return manager.loadSound(file);
+    }
+
+    private static long fileBytes(String path) {
+        Long bytes = FILE_BYTES.get(path);
+        if (bytes == null) {
+            bytes = new File(path).length();
+            FILE_BYTES.put(path, bytes);
+        }
+        return bytes;
     }
 
     /** Substitute for {@code javafmod.FMOD_System_PlaySound} in {@code addSound}. */
@@ -149,6 +184,8 @@ public final class StormSoundStreams {
                 + samplesDecoded
                 + " vanillaLoads="
                 + vanillaLoads
+                + " probesSkipped="
+                + probesSkipped
                 + " enabled="
                 + enabled
                 + " disabled="
@@ -161,12 +198,7 @@ public final class StormSoundStreams {
         if (path == null) {
             return 0L;
         }
-        Long bytes = FILE_BYTES.get(path);
-        if (bytes == null) {
-            bytes = new File(path).length();
-            FILE_BYTES.put(path, bytes);
-        }
-        if (bytes < SMALL_BYTES || sampleCache().containsKey(path)) {
+        if (fileBytes(path) < SMALL_BYTES || sampleCache().containsKey(path)) {
             return 0L;
         }
         long stream = javafmod.FMOD_System_CreateSound(path, FMOD_3D | FMOD_CREATESTREAM);
@@ -174,7 +206,7 @@ public final class StormSoundStreams {
             return 0L;
         }
         streamPlays++;
-        if (bytes < MUSIC_BYTES && DECODING.putIfAbsent(path, Boolean.TRUE) == null) {
+        if (fileBytes(path) < MUSIC_BYTES && DECODING.putIfAbsent(path, Boolean.TRUE) == null) {
             decoder();
             TO_DECODE.add(path);
         }

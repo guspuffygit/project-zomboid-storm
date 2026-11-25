@@ -181,6 +181,7 @@ import io.pzstorm.storm.patch.performance.GameEntityManagerUpdatePatch;
 import io.pzstorm.storm.patch.performance.GameEntityUsingPlayerTrackingPatch;
 import io.pzstorm.storm.patch.performance.GameProfilerGatePatch;
 import io.pzstorm.storm.patch.performance.GameServerNetDataPatch;
+import io.pzstorm.storm.patch.performance.GameSoundsProbePatch;
 import io.pzstorm.storm.patch.performance.GlobalModDataSavePatch;
 import io.pzstorm.storm.patch.performance.GroundItemBatchFlushPatch;
 import io.pzstorm.storm.patch.performance.GroundItemBatchSubmitPatch;
@@ -452,6 +453,7 @@ public class StormClassTransformers {
             registerTransformer(new GroundItemBatchFlushPatch());
             registerTransformer(new TreeBatchFlushPatch());
             registerTransformer(new SoundEmitterStreamLoadPatch());
+            registerTransformer(new GameSoundsProbePatch());
             registerTransformer(new TextureCompressedUploadPatch());
             registerTransformer(new LoadPackImagePrecompressPatch());
             registerTransformer(new RegionCellScanPatch());

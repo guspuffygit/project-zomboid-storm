@@ -87,4 +87,13 @@ class RegionBuildingRebuildPatchTest implements UnitTest {
         assertTrue(woven != raw, "the patch should weave the vanilla class, not refuse it");
         RegionSwapSpreadPatch.requireShape(woven);
     }
+
+    @Test
+    void unscriptedSoundProbeGoesToTheHelper() throws Exception {
+        byte[] raw = classBytes("zombie/GameSounds");
+        assertThrows(IllegalStateException.class, () -> GameSoundsProbePatch.requireShape(raw));
+        byte[] woven = new GameSoundsProbePatch().transform(raw);
+        assertTrue(woven != raw, "the patch should weave the vanilla class, not refuse it");
+        GameSoundsProbePatch.requireShape(woven);
+    }
 }
