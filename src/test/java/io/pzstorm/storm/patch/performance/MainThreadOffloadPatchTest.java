@@ -1,0 +1,33 @@
+package io.pzstorm.storm.patch.performance;
+
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.pzstorm.storm.UnitTest;
+import java.io.InputStream;
+import org.junit.jupiter.api.Test;
+
+class MainThreadOffloadPatchTest implements UnitTest {
+
+    private static byte[] classBytes(String internalName) throws Exception {
+        try (InputStream is =
+                MainThreadOffloadPatchTest.class
+                        .getClassLoader()
+                        .getResourceAsStream(internalName + ".class")) {
+            assertNotNull(is, internalName + " must be on the test classpath");
+            return is.readAllBytes();
+        }
+    }
+
+    @Test
+    void visitedTextureFillAndUploadGoToTheHelper() throws Exception {
+        byte[] raw = classBytes("zombie/worldMap/WorldMapVisited");
+        WorldMapVisitedTexturePatch.requireVanilla(raw);
+        assertThrows(
+                IllegalStateException.class, () -> WorldMapVisitedTexturePatch.requireShape(raw));
+        byte[] woven = new WorldMapVisitedTexturePatch().transform(raw);
+        assertTrue(woven != raw, "the patch should weave the vanilla class, not refuse it");
+        WorldMapVisitedTexturePatch.requireShape(woven);
+    }
+}
