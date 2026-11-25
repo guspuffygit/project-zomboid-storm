@@ -301,6 +301,8 @@ import io.pzstorm.storm.patch.performance.RemoveDeadBodiesPatch;
 import io.pzstorm.storm.patch.performance.RemoveVehiclesPatch;
 import io.pzstorm.storm.patch.performance.RemoveZombiesPatch;
 import io.pzstorm.storm.patch.performance.RequestZipListParsePatch;
+import io.pzstorm.storm.patch.performance.RetainedTreesFlushPatch;
+import io.pzstorm.storm.patch.performance.RetainedTreesPatch;
 import io.pzstorm.storm.patch.performance.SafeHouseUpdatePatch;
 import io.pzstorm.storm.patch.performance.ScriptParserCommentsPatch;
 import io.pzstorm.storm.patch.performance.SendWorldMapPlayerPositionPatch;
@@ -459,6 +461,8 @@ public class StormClassTransformers {
             registerTransformer(new GroundItemBatchFlushPatch());
             registerTransformer(new TreeBatchFlushPatch());
             registerTransformer(new TreeBakePatch());
+            registerTransformer(new RetainedTreesPatch());
+            registerTransformer(new RetainedTreesFlushPatch());
             registerTransformer(new ChunkRedrawBudgetPatch());
             registerTransformer(new ChunkRedrawCachedSquaresPatch());
             registerTransformer(new SoundEmitterStreamLoadPatch());
