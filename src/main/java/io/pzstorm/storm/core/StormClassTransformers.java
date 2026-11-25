@@ -365,6 +365,7 @@ import io.pzstorm.storm.patch.performance.WorldRegionToMetaGridFastContainsPatch
 import io.pzstorm.storm.patch.performance.WorldSimulationUpdatePatch;
 import io.pzstorm.storm.patch.performance.WorldSoundServerChunkIndexPatch;
 import io.pzstorm.storm.patch.performance.WornItemsMutationEpochPatch;
+import io.pzstorm.storm.patch.performance.ZLoggerSizeCheckPatch;
 import io.pzstorm.storm.patch.performance.ZipBackupOnPeriodPatch;
 import io.pzstorm.storm.patch.performance.ZombieAuthScanFastPathPatch;
 import io.pzstorm.storm.patch.performance.ZombieAuthStridePatch;
@@ -466,6 +467,7 @@ public class StormClassTransformers {
             registerTransformer(new WorldMapVisitedGridClampPatch());
             registerTransformer(new WorldMapVisitedTexturePatch());
             registerTransformer(new SteamProfileNameCachePatch());
+            registerTransformer(new ZLoggerSizeCheckPatch());
         }
         registerTransformer(new DebugLogPatch());
         registerTransformer(new DebugLogStreamFormatPatch());

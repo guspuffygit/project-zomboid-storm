@@ -21,6 +21,15 @@ class MainThreadOffloadPatchTest implements UnitTest {
     }
 
     @Test
+    void logSizeCheckGoesToTheHelper() throws Exception {
+        byte[] raw = classBytes("zombie/core/logger/ZLogger");
+        assertThrows(IllegalStateException.class, () -> ZLoggerSizeCheckPatch.requireShape(raw));
+        byte[] woven = new ZLoggerSizeCheckPatch().transform(raw);
+        assertTrue(woven != raw, "the patch should weave the vanilla class, not refuse it");
+        ZLoggerSizeCheckPatch.requireShape(woven);
+    }
+
+    @Test
     void steamNameLookupGoesToTheCache() throws Exception {
         byte[] raw = classBytes("zombie/Lua/LuaManager$GlobalObject");
         assertThrows(

@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.pzstorm.storm.UnitTest;
+import java.io.File;
 import java.nio.ByteBuffer;
+import java.nio.file.Files;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
 
@@ -66,5 +68,22 @@ class StormVisitedTextureTest implements UnitTest {
         assertFalse(StormVisitedTexture.fill(visited, SPAN, texture, TEX_W, 0, 0, UNITS_W, 3));
         assertFalse(StormVisitedTexture.fill(visited, SPAN, texture, TEX_W, 0, 0, 3, UNITS_H));
         assertFalse(StormVisitedTexture.fill(visited, SPAN, texture, TEX_W, -1, 0, 3, 3));
+    }
+
+    @Test
+    void logLengthComesFromTheWorkerAndResetsAtRollover() throws Exception {
+        File file = Files.createTempFile("storm-log-size", ".txt").toFile();
+        try {
+            Files.write(file.toPath(), new byte[11 * 1024 * 1024]);
+            long length = 0L;
+            for (int i = 0; i < 200 && length == 0L; i++) {
+                length = StormLogSize.length(file);
+                Thread.sleep(10L);
+            }
+            assertEquals(file.length(), length);
+            assertEquals(0L, StormLogSize.length(file));
+        } finally {
+            Files.deleteIfExists(file.toPath());
+        }
     }
 }
