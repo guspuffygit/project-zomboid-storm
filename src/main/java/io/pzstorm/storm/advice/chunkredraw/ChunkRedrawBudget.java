@@ -42,6 +42,7 @@ public final class ChunkRedrawBudget {
     public static long forcedNear;
     public static long forcedAge;
     public static int maxRedrawnInFrame;
+    public static long groupRedraws;
 
     private static final HashMap<Long, Integer> FIRST_DEFERRED = new HashMap<>();
     private static int frame = Integer.MIN_VALUE;
@@ -60,26 +61,49 @@ public final class ChunkRedrawBudget {
 
     public static boolean isDirty(Object renderLevels, int level, float cameraZoom) {
         FBORenderLevels levels = (FBORenderLevels) renderLevels;
-        boolean dirty = levels.isDirty(level, cameraZoom);
-        if (!dirty || !active()) {
-            return dirty;
+        int now = IsoCamera.frameState.frameCount;
+        if (!levels.isDirty(level, cameraZoom)) {
+            return false;
         }
-        try {
-            return allow(levels, level, cameraZoom);
-        } catch (Throwable t) {
-            failed = true;
-            LOGGER.error("Chunk redraw budget is off; chunk textures redraw as vanilla", t);
-            return true;
+        int minLevel = FBORenderLevels.calculateMinLevel(level);
+        if (levels == memoLevels && minLevel == memoMinLevel && now == memoFrame) {
+            return memoAllow;
         }
+        boolean redraw = true;
+        if (active()) {
+            try {
+                redraw = allow(levels, level, cameraZoom, minLevel, now);
+            } catch (Throwable t) {
+                failed = true;
+                LOGGER.error("Chunk redraw budget is off; chunk textures redraw as vanilla", t);
+                redraw = true;
+            }
+        }
+        if (redraw) {
+            groupRedraws++;
+        }
+        memoLevels = levels;
+        memoMinLevel = minLevel;
+        memoFrame = now;
+        memoAllow = redraw;
+        return redraw;
     }
 
-    /** Vanilla empties a group's cached square lists on invalidate; a deferred group draws them. */
+    /** Vanilla empties a group's cached square lists on invalidate; a held group draws them. */
     public static boolean clearCachedSquaresOnInvalidate() {
         return FBORenderLevels.clearCachedSquares && !active();
     }
 
-    private static boolean allow(FBORenderLevels levels, int level, float cameraZoom) {
-        int now = IsoCamera.frameState.frameCount;
+    static long key(FBORenderLevels levels, int minLevel) {
+        IsoChunk chunk = levels.getChunk();
+        return ((long) (chunk.wx & 0xFFFFF) << 30)
+                | ((long) (chunk.wy & 0xFFFFF) << 10)
+                | ((long) ((minLevel / 2 + 32) & 0x7F) << 3)
+                | (levels.getPlayerIndex() & 0x7);
+    }
+
+    private static boolean allow(
+            FBORenderLevels levels, int level, float cameraZoom, int minLevel, int now) {
         if (now != frame) {
             if (usedThisFrame > maxRedrawnInFrame) {
                 maxRedrawnInFrame = usedThisFrame;
@@ -88,17 +112,8 @@ public final class ChunkRedrawBudget {
             usedThisFrame = 0;
             frameStartNanos = System.nanoTime();
         }
-        int minLevel = FBORenderLevels.calculateMinLevel(level);
-        if (levels == memoLevels && minLevel == memoMinLevel && now == memoFrame) {
-            return memoAllow;
-        }
-
         IsoChunk chunk = levels.getChunk();
-        Long key =
-                ((long) (chunk.wx & 0xFFFFF) << 30)
-                        | ((long) (chunk.wy & 0xFFFFF) << 10)
-                        | ((long) ((minLevel / 2 + 32) & 0x7F) << 3)
-                        | (levels.getPlayerIndex() & 0x7);
+        Long key = key(levels, minLevel);
         boolean allow;
         if (levels.isDirty(level, DIRTY_CREATE, cameraZoom)) {
             forcedFresh++;
@@ -133,10 +148,6 @@ public final class ChunkRedrawBudget {
                 FIRST_DEFERRED.remove(key);
             }
         }
-        memoLevels = levels;
-        memoMinLevel = minLevel;
-        memoFrame = now;
-        memoAllow = allow;
         return allow;
     }
 
@@ -166,7 +177,9 @@ public final class ChunkRedrawBudget {
                 + " forcedAge="
                 + forcedAge
                 + " maxRedrawnInFrame="
-                + maxRedrawnInFrame;
+                + maxRedrawnInFrame
+                + " groupRedraws="
+                + groupRedraws;
     }
 
     public static void resetStats() {
@@ -176,5 +189,6 @@ public final class ChunkRedrawBudget {
         forcedNear = 0;
         forcedAge = 0;
         maxRedrawnInFrame = 0;
+        groupRedraws = 0;
     }
 }
