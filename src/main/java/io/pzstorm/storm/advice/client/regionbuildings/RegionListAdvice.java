@@ -1,5 +1,6 @@
 package io.pzstorm.storm.advice.client.regionbuildings;
 
+import gnu.trove.list.array.TShortArrayList;
 import java.util.ArrayList;
 import net.bytebuddy.asm.Advice;
 
@@ -9,7 +10,10 @@ public class RegionListAdvice {
     @Advice.OnMethodExit
     public static void onExit(
             @Advice.FieldValue(value = "allWorldRegions", readOnly = false)
-                    ArrayList allWorldRegions) {
+                    ArrayList allWorldRegions,
+            @Advice.FieldValue(value = "freeSquares", readOnly = false)
+                    TShortArrayList freeSquares) {
         allWorldRegions = new IndexedRegionList();
+        freeSquares = new FreeSquareList();
     }
 }

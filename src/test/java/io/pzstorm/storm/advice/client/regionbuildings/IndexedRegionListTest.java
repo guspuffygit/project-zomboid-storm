@@ -58,22 +58,69 @@ class IndexedRegionListTest implements UnitTest {
     }
 
     @Test
-    void scanCheckMatchesAListSearchAndRestartsOnAnEmptyList() {
-        ArrayList<Object> list = new ArrayList<>();
-        Object a = new Object();
-        Object b = new Object();
-        for (int round = 0; round < 2; round++) {
-            list.clear();
-            for (Object o : new Object[] {a, b, a, null, null, b}) {
-                boolean expected = list.contains(o);
-                assertEquals(expected, StormRegionScan.contains(list, o));
-                if (!expected) {
-                    list.add(o);
+    void freeSquareMaskMatchesTheListSearch() {
+        Random random = new Random(5);
+        gnu.trove.list.array.TShortArrayList plain = new gnu.trove.list.array.TShortArrayList();
+        FreeSquareList masked = new FreeSquareList();
+        for (int step = 0; step < 40000; step++) {
+            short v = (short) (random.nextInt(70) - 3);
+            switch (random.nextInt(40)) {
+                case 0 -> {
+                    plain.resetQuick();
+                    masked.resetQuick();
                 }
+                case 1 -> {
+                    if (!plain.isEmpty()) {
+                        int at = random.nextInt(plain.size());
+                        assertEquals(plain.removeAt(at), masked.removeAt(at));
+                    }
+                }
+                case 2 -> {
+                    if (!plain.isEmpty()) {
+                        int at = random.nextInt(plain.size());
+                        plain.set(at, v);
+                        masked.set(at, v);
+                    }
+                }
+                case 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 -> {
+                    boolean fresh = random.nextInt(30) != 0;
+                    if (!fresh || (v >= 0 && v < 64 && !plain.contains(v))) {
+                        plain.add(v);
+                        masked.add(v);
+                    }
+                }
+                case 13, 14, 15, 16, 17, 18, 19, 20 ->
+                        assertEquals(plain.remove(v), masked.remove(v));
+                default -> assertEquals(plain.contains(v), masked.contains(v));
             }
-            assertEquals(3, list.size());
+            assertEquals(plain.size(), masked.size());
         }
-        ArrayList<Object> other = new ArrayList<>();
-        assertFalse(StormRegionScan.contains(other, a));
+        for (short v = -3; v < 70; v++) {
+            assertEquals(plain.contains(v), masked.contains(v));
+        }
+    }
+
+    @Test
+    void rebuildServesARepeatedCellScanFromMemory() {
+        ArrayList<Object> scanned = new ArrayList<>();
+        Object a = new Object();
+        scanned.add(a);
+        scanned.add(null);
+        ArrayList<Object> out = new ArrayList<>();
+        StormRegionScan.store(3, -4, scanned);
+        assertFalse(StormRegionScan.serve(3, -4, out), "nothing is remembered outside a rebuild");
+        StormRegionScan.begin();
+        try {
+            assertFalse(StormRegionScan.serve(3, -4, out));
+            StormRegionScan.store(3, -4, scanned);
+            scanned.clear();
+            out.add(new Object());
+            assertTrue(StormRegionScan.serve(3, -4, out));
+            assertEquals(java.util.Arrays.asList(a, null), out);
+            assertFalse(StormRegionScan.serve(-4, 3, out));
+        } finally {
+            StormRegionScan.end();
+        }
+        assertFalse(StormRegionScan.serve(3, -4, out));
     }
 }

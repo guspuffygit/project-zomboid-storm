@@ -1,39 +1,61 @@
 package io.pzstorm.storm.advice.client.regionbuildings;
 
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.HashMap;
 
 /**
- * Answers the duplicate check of {@code DataRoot.getIsoWorldRegionsInCell} from a hash set.
+ * Remembers each cell's world regions for the length of one client building rebuild.
  *
- * <p>Vanilla collects the world regions of a cell into a list and searches the whole list before
- * each add. A cell with thousands of regions makes that millions of comparisons, and the client's
- * building rebuild scans nine cells twice for every changed cell.
- *
- * <p>The vanilla method clears its list and then adds exactly the regions this check reports as
- * new, so a set that restarts on an empty list holds the same regions as the list.
+ * <p>{@code WorldRegionToMetaGrid.clientProcessBuildings} scans every changed cell and its eight
+ * neighbours in a remove phase and again in a create phase, and each scan walks all 32 levels of
+ * every chunk in the cell. Neighbouring changed cells share neighbours, so the same cell is scanned
+ * many times. The rebuild changes which building a region belongs to and never the regions of a
+ * cell, so between {@link #begin} and {@link #end} each cell is scanned once and later scans are
+ * served from a copy.
  */
 public final class StormRegionScan {
 
-    private static final ThreadLocal<Scan> SCAN = ThreadLocal.withInitial(Scan::new);
-
-    private static final class Scan {
-        ArrayList<?> list;
-        final HashSet<Object> seen = new HashSet<>();
-    }
+    private static final HashMap<Long, Object[]> CELLS = new HashMap<>();
+    private static Thread rebuilding;
 
     private StormRegionScan() {}
 
-    /** Substitute for {@code ArrayList.contains(Object)} in the scan. */
-    public static boolean contains(ArrayList<?> list, Object region) {
-        Scan scan = SCAN.get();
-        if (scan.list != list || list.isEmpty()) {
-            scan.list = list;
-            scan.seen.clear();
-            if (!list.isEmpty()) {
-                scan.seen.addAll(list);
-            }
+    /** Starts serving repeated cell scans from memory on the calling thread. */
+    public static void begin() {
+        CELLS.clear();
+        rebuilding = Thread.currentThread();
+    }
+
+    public static void end() {
+        rebuilding = null;
+        CELLS.clear();
+    }
+
+    /** Fills {@code out} with the remembered scan of a cell and reports whether it had one. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public static boolean serve(int cellX, int cellY, ArrayList out) {
+        if (rebuilding != Thread.currentThread() || out == null) {
+            return false;
         }
-        return !scan.seen.add(region);
+        Object[] regions = CELLS.get(key(cellX, cellY));
+        if (regions == null) {
+            return false;
+        }
+        out.clear();
+        out.ensureCapacity(regions.length);
+        for (Object region : regions) {
+            out.add(region);
+        }
+        return true;
+    }
+
+    public static void store(int cellX, int cellY, ArrayList<?> scanned) {
+        if (rebuilding == Thread.currentThread() && scanned != null) {
+            CELLS.put(key(cellX, cellY), scanned.toArray());
+        }
+    }
+
+    private static long key(int cellX, int cellY) {
+        return ((long) cellX << 32) | (cellY & 0xFFFFFFFFL);
     }
 }

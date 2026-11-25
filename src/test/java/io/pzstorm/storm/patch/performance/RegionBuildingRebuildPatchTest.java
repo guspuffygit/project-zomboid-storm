@@ -22,12 +22,8 @@ class RegionBuildingRebuildPatchTest implements UnitTest {
     }
 
     @Test
-    void cellScanDuplicateCheckGoesToTheHelper() throws Exception {
+    void cellScanServesAndStoresThroughTheHelper() throws Exception {
         byte[] raw = classBytes("zombie/iso/areas/isoregion/data/DataRoot");
-        assertEquals(
-                1,
-                WeaveCheck.count(
-                        raw, RegionCellScanPatch.METHOD, null, "java/util/ArrayList", "contains"));
         assertThrows(IllegalStateException.class, () -> RegionCellScanPatch.requireShape(raw));
         byte[] woven = new RegionCellScanPatch().transform(raw);
         assertTrue(woven != raw, "the patch should weave the vanilla class, not refuse it");
@@ -55,5 +51,21 @@ class RegionBuildingRebuildPatchTest implements UnitTest {
                         null,
                         "io/pzstorm/storm/advice/client/regionbuildings/IndexedRegionList",
                         "<init>"));
+        assertEquals(
+                1,
+                WeaveCheck.count(
+                        woven,
+                        "<init>",
+                        null,
+                        "io/pzstorm/storm/advice/client/regionbuildings/FreeSquareList",
+                        "<init>"));
+        assertEquals(
+                1,
+                WeaveCheck.count(
+                        woven,
+                        RegionBuildingListPatch.REBUILD,
+                        null,
+                        RegionBuildingListPatch.SCAN_INTERNAL,
+                        "begin"));
     }
 }

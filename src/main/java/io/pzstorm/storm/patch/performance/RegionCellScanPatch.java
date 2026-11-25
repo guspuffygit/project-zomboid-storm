@@ -3,30 +3,31 @@ package io.pzstorm.storm.patch.performance;
 import static io.pzstorm.storm.logging.StormLogger.LOGGER;
 
 import io.pzstorm.storm.core.StormClassTransformer;
-import net.bytebuddy.asm.MemberSubstitution;
-import net.bytebuddy.description.method.MethodDescription;
-import net.bytebuddy.description.type.TypeDescription;
+import net.bytebuddy.asm.Advice;
 import net.bytebuddy.dynamic.ClassFileLocator;
 import net.bytebuddy.dynamic.DynamicType;
 import net.bytebuddy.matcher.ElementMatchers;
 import net.bytebuddy.pool.TypePool;
 
 /**
- * Client only. Sends the duplicate check of {@code DataRoot.getIsoWorldRegionsInCell} to {@code
- * StormRegionScan}, which answers from a hash set instead of searching the result list.
+ * Client only. During a client building rebuild, {@code DataRoot.getIsoWorldRegionsInCell} returns
+ * the scan {@code StormRegionScan} remembered for a cell instead of walking the cell again.
  *
- * <p>The client's building rebuild spent about two thirds of its long frames in that search. A
- * weave whose call counts differ from the audited shape leaves the class vanilla.
+ * <p>A rebuild scans each changed cell and its eight neighbours twice, so on a join most scans
+ * repeat a cell already scanned. A weave whose call counts differ from the audited shape leaves the
+ * class vanilla.
  *
- * <p>Re-validate on a game update: {@code getIsoWorldRegionsInCell} still clearing its list first,
- * still making exactly one {@code ArrayList.contains} call, and still adding exactly the regions
- * that call reports as absent; {@code IsoWorldRegion} still not overriding {@code equals}.
+ * <p>Re-validate on a game update: {@code getIsoWorldRegionsInCell} still taking (cellX, cellY,
+ * list) and returning that list filled only from the cell's data; {@code
+ * WorldRegionToMetaGrid.clientProcessBuildings} still never changing which regions a cell holds.
  */
 public class RegionCellScanPatch extends StormClassTransformer {
 
     static final String HELPER = "io.pzstorm.storm.advice.client.regionbuildings.StormRegionScan";
     static final String HELPER_INTERNAL = HELPER.replace('.', '/');
     static final String METHOD = "getIsoWorldRegionsInCell";
+    private static final String ADVICE =
+            "io.pzstorm.storm.advice.client.regionbuildings.RegionCellScanAdvice";
 
     public RegionCellScanPatch() {
         super("zombie.iso.areas.isoregion.data.DataRoot");
@@ -45,26 +46,15 @@ public class RegionCellScanPatch extends StormClassTransformer {
     }
 
     static void requireShape(byte[] woven) {
-        WeaveCheck.require(woven, METHOD, null, HELPER_INTERNAL, "contains", 1);
-        WeaveCheck.require(woven, METHOD, null, "java/util/ArrayList", "contains", 0);
+        WeaveCheck.require(woven, METHOD, null, HELPER_INTERNAL, "serve", 1);
+        WeaveCheck.require(woven, METHOD, null, HELPER_INTERNAL, "store", 1);
     }
 
     @Override
     public DynamicType.Builder<Object> dynamicType(
             ClassFileLocator locator, TypePool typePool, DynamicType.Builder<Object> builder) {
-        TypeDescription helper = typePool.describe(HELPER).resolve();
-        MethodDescription contains =
-                helper.getDeclaredMethods().filter(ElementMatchers.named("contains")).getOnly();
         return builder.visit(
-                MemberSubstitution.relaxed()
-                        .method(
-                                ElementMatchers.<MethodDescription>named("contains")
-                                        .and(ElementMatchers.takesArguments(1))
-                                        .and(
-                                                ElementMatchers.isDeclaredBy(
-                                                        ElementMatchers.named(
-                                                                "java.util.ArrayList"))))
-                        .replaceWith(contains)
+                Advice.to(typePool.describe(ADVICE).resolve(), locator)
                         .on(ElementMatchers.named(METHOD)));
     }
 }
