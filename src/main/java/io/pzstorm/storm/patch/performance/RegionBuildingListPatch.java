@@ -16,7 +16,10 @@ import net.bytebuddy.pool.TypePool;
  * <p>Fail-soft: a weave that does not add one extra write per field leaves the class vanilla.
  * Re-validate on a game update that {@code allWorldRegions} is still an {@code ArrayList} the
  * rebuild only adds to, removes from by element, searches, clears and walks to mark chunks dirty,
- * and that {@code freeSquares} still holds square indexes 0 to 63 of one chunk level.
+ * and that {@code freeSquares} still holds square indexes 0 to 63 of one chunk level. Also that
+ * {@code clientProcessBuildings} still discards new buildings touching a map building, then joins
+ * levels with {@code combineBuildingLevels}, in that order and before {@code addToMetaGrid}, and
+ * that both steps read only the new buildings and the map's own buildings.
  */
 public class RegionBuildingListPatch extends StormClassTransformer {
 
@@ -28,6 +31,10 @@ public class RegionBuildingListPatch extends StormClassTransformer {
     static final String CREATE = "createBuildingsFromRegions";
     static final String SPREAD_INTERNAL =
             "io/pzstorm/storm/advice/client/regionbuildings/StormRebuildSpread";
+    static final String TOUCHES = "isAdjacentToOrOverlappingAPredefinedBuilding";
+    static final String COMBINE = "combineBuildingLevels";
+    private static final String PREPARED_ADVICE =
+            "io.pzstorm.storm.advice.client.regionbuildings.RegionPreparedSkipAdvice";
     private static final String CREATE_ADVICE =
             "io.pzstorm.storm.advice.client.regionbuildings.RegionCreateSkipAdvice";
     private static final String SCOPE_ADVICE =
@@ -48,6 +55,10 @@ public class RegionBuildingListPatch extends StormClassTransformer {
             WeaveCheck.require(woven, REBUILD, null, SPREAD_INTERNAL, "enterRebuild", 1);
             WeaveCheck.require(woven, REBUILD, null, SPREAD_INTERNAL, "exitRebuild", 1);
             WeaveCheck.require(woven, CREATE, null, SPREAD_INTERNAL, "skipCreate", 1);
+            WeaveCheck.require(woven, TOUCHES, null, SPREAD_INTERNAL, "finishing", 1);
+            WeaveCheck.require(woven, COMBINE, null, SPREAD_INTERNAL, "finishing", 1);
+            WeaveCheck.require(woven, REBUILD, null, TARGET_INTERNAL, TOUCHES, 1);
+            WeaveCheck.require(woven, REBUILD, null, TARGET_INTERNAL, COMBINE, 1);
             return woven;
         } catch (RuntimeException e) {
             LOGGER.error(
@@ -68,6 +79,11 @@ public class RegionBuildingListPatch extends StormClassTransformer {
                                 .on(ElementMatchers.named(REBUILD)))
                 .visit(
                         Advice.to(typePool.describe(CREATE_ADVICE).resolve(), locator)
-                                .on(ElementMatchers.named(CREATE)));
+                                .on(ElementMatchers.named(CREATE)))
+                .visit(
+                        Advice.to(typePool.describe(PREPARED_ADVICE).resolve(), locator)
+                                .on(
+                                        ElementMatchers.named(TOUCHES)
+                                                .or(ElementMatchers.named(COMBINE))));
     }
 }

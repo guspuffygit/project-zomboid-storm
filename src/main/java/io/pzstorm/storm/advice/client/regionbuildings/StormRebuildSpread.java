@@ -25,15 +25,17 @@ import zombie.iso.areas.isoregion.regions.IsoWorldRegion;
  * <p>The region worker fills a second {@code DataRoot} and then waits for the game thread to swap
  * it in. Vanilla swaps at once and rebuilds every player-made building of the changed cells in that
  * frame. This class holds the swap back, and on each frame spends {@link #FRAME_NANOS} on the
- * waiting root. It scans the cells, clears the building of each region the rebuild would clear, and
- * builds the new {@code BuildingDef}s in the order vanilla would. None of that is visible to the
- * game, because the waiting root is not live and the new buildings are in no meta cell yet.
+ * waiting root. It scans the cells, clears the building of each region the rebuild would clear,
+ * builds the new {@code BuildingDef}s in the order vanilla would, discards the ones that touch a
+ * map building, and joins the levels of the rest. None of that is visible to the game, because the
+ * waiting root is not live and the new buildings are in no meta cell yet.
  *
  * <p>When the work is done the swap goes ahead and vanilla {@code clientProcessBuildings} runs in
  * that one frame. Its scans in the remove phase get only the regions cleared here, its {@code
- * createBuildingsFromRegions} calls are skipped, and the lists vanilla empties between the two
- * phases are filled again from a copy. The old buildings leave the meta grid and the new ones enter
- * it in the same frame, as in vanilla.
+ * createBuildingsFromRegions} and {@code combineBuildingLevels} calls are skipped, its map-building
+ * test answers false, and the lists vanilla empties between the two phases are filled again from a
+ * copy. The old buildings leave the meta grid and the new ones enter it in the same frame, as in
+ * vanilla.
  *
  * <p>Any throwable, a root that changes while work is pending, or a swap request that goes away
  * drops the prepared work and lets vanilla rebuild in one frame.
@@ -46,7 +48,10 @@ public final class StormRebuildSpread {
     private static final int IDLE = 0;
     private static final int SCAN = 1;
     private static final int CREATE = 2;
-    private static final int READY = 3;
+    private static final int FILTER = 3;
+    private static final int COMBINE = 4;
+    private static final int READY = 5;
+    private static final int LEVELS = 31;
 
     private static boolean broken;
     private static boolean enabled = true;
@@ -65,6 +70,9 @@ public final class StormRebuildSpread {
     private static int next;
     private static Object[] regions;
     private static int nextRegion;
+    private static int level;
+    private static int cursor;
+    private static int discarded;
     private static int frames;
     private static long workNanos;
     private static long finishStart;
@@ -84,6 +92,8 @@ public final class StormRebuildSpread {
     private static long spreadRebuilds;
     private static long dropped;
     private static String last = "";
+    private static String worst = "";
+    private static long worstNanos;
 
     private StormRebuildSpread() {}
 
@@ -97,7 +107,10 @@ public final class StormRebuildSpread {
             Field all,
             Field levels,
             Field buildingRegions,
-            Method regionToBuildingDef) {}
+            Method regionToBuildingDef,
+            Method touchesMapBuilding,
+            Method discard,
+            Method combine) {}
 
     /**
      * Substitute for {@code isRequestingBufferSwap.get()} in {@code IsoRegions.update}. Answers
@@ -146,6 +159,17 @@ public final class StormRebuildSpread {
                             HashSet.class,
                             HashSet.class);
             toBuilding.setAccessible(true);
+            Method touches =
+                    grid.getDeclaredMethod(
+                            "isAdjacentToOrOverlappingAPredefinedBuilding", BuildingDef.class);
+            touches.setAccessible(true);
+            Method discard =
+                    grid.getDeclaredMethod("discardBuilding", BuildingDef.class, boolean.class);
+            discard.setAccessible(true);
+            Method combine =
+                    grid.getDeclaredMethod(
+                            "combineBuildingLevels", BuildingDef.class, HashMap.class);
+            combine.setAccessible(true);
             members =
                     new Members(
                             worker,
@@ -157,7 +181,10 @@ public final class StormRebuildSpread {
                             accessible(grid.getDeclaredField("allWorldRegions")),
                             accessible(grid.getDeclaredField("buildingsByLevel")),
                             accessible(grid.getDeclaredField("buildingToRegions")),
-                            toBuilding);
+                            toBuilding,
+                            touches,
+                            discard,
+                            combine);
         }
         return (DataRoot) members.rootBuffer.invoke(members.worker.get(null));
     }
@@ -173,6 +200,7 @@ public final class StormRebuildSpread {
         prepared = false;
         frames = 0;
         workNanos = 0L;
+        discarded = 0;
         ArrayList<IsoGameCharacter.Location> changed =
                 (ArrayList<IsoGameCharacter.Location>) members.changedCells.get(waiting);
         if (changed.isEmpty()) {
@@ -236,10 +264,11 @@ public final class StormRebuildSpread {
         long deadline = ++frames > MAX_FRAMES ? Long.MAX_VALUE : start + FRAME_NANOS;
         long now;
         do {
-            if (phase == SCAN) {
-                scanNextCell();
-            } else {
-                createNext();
+            switch (phase) {
+                case SCAN -> scanNextCell();
+                case CREATE -> createNext();
+                case FILTER -> filterNext();
+                default -> combineNext();
             }
             now = System.nanoTime();
         } while (phase != READY && now < deadline);
@@ -279,7 +308,9 @@ public final class StormRebuildSpread {
     private static void createNext() throws ReflectiveOperationException {
         if (regions == null) {
             if (next == orderX.length) {
-                finishPreparing();
+                level = 0;
+                cursor = size(0) - 1;
+                phase = FILTER;
                 return;
             }
             regions = StormRegionScan.cell(orderX[next], orderY[next]);
@@ -304,6 +335,46 @@ public final class StormRebuildSpread {
                                 members.grid.get(null), region, done, added);
         levels.computeIfAbsent(building.getMinLevel(), level -> new ArrayList<>()).add(building);
         added.add(building);
+    }
+
+    private static int size(int z) {
+        ArrayList<BuildingDef> buildings = levels.get(z);
+        return buildings == null ? 0 : buildings.size();
+    }
+
+    /** One building of the loop that discards new buildings touching a map building. */
+    private static void filterNext() throws ReflectiveOperationException {
+        if (cursor < 0) {
+            if (++level == LEVELS) {
+                level = 0;
+                cursor = 0;
+                phase = COMBINE;
+                return;
+            }
+            cursor = size(level) - 1;
+            return;
+        }
+        ArrayList<BuildingDef> buildings = levels.get(level);
+        BuildingDef building = buildings.get(cursor);
+        Object grid = members.grid.get(null);
+        if ((Boolean) members.touchesMapBuilding.invoke(grid, building)) {
+            members.discard.invoke(grid, building, true);
+            buildings.remove(cursor);
+            discarded++;
+        }
+        cursor--;
+    }
+
+    /** One building of the loop that joins the levels of a building. */
+    private static void combineNext() throws ReflectiveOperationException {
+        if (cursor >= size(level)) {
+            cursor = 0;
+            if (++level == LEVELS) {
+                finishPreparing();
+            }
+            return;
+        }
+        members.combine.invoke(members.grid.get(null), levels.get(level).get(cursor++), levels);
     }
 
     private static void finishPreparing() {
@@ -348,17 +419,33 @@ public final class StormRebuildSpread {
             last =
                     "cells="
                             + cellX.length
+                            + " regions="
+                            + allCopy.length
+                            + " discarded="
+                            + discarded
                             + " frames="
                             + frames
                             + " prepareMs="
                             + workNanos / 1_000_000L
                             + " finishMs="
                             + finishNanos / 1_000_000L;
+            if (finishNanos > worstNanos) {
+                worstNanos = finishNanos;
+                worst = last;
+            }
         } else if (finishNanos > 2_000_000L) {
             last = "unspread finishMs=" + finishNanos / 1_000_000L;
         }
         StormRegionScan.end();
         reset();
+    }
+
+    /**
+     * Entry of vanilla {@code isAdjacentToOrOverlappingAPredefinedBuilding} and {@code
+     * combineBuildingLevels}. True skips the call, because a prepared rebuild has already run it.
+     */
+    public static boolean finishing() {
+        return finishing;
     }
 
     /** True while the remove phase of a prepared rebuild is scanning cells. */
@@ -415,7 +502,7 @@ public final class StormRebuildSpread {
     private static void drop() {
         dropped++;
         try {
-            if (phase == CREATE || (phase == READY && prepared)) {
+            if ((phase >= CREATE && phase < READY) || prepared) {
                 for (int i = 0; i < all.size(); i++) {
                     all.get(i).setBuildingDef(null);
                 }
@@ -460,6 +547,8 @@ public final class StormRebuildSpread {
                 + broken
                 + " last=["
                 + last
+                + "] worst=["
+                + worst
                 + "]";
     }
 }
