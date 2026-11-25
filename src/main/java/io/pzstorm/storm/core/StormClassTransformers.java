@@ -341,6 +341,7 @@ import io.pzstorm.storm.patch.performance.TextureLazyPageBindPatch;
 import io.pzstorm.storm.patch.performance.ThermalNodeInsulationVisualPatch;
 import io.pzstorm.storm.patch.performance.ThermoregulatorClothingVisualsPatch;
 import io.pzstorm.storm.patch.performance.TradingManagerUpdatePatch;
+import io.pzstorm.storm.patch.performance.TreeBakePatch;
 import io.pzstorm.storm.patch.performance.TreeBatchFlushPatch;
 import io.pzstorm.storm.patch.performance.UnseenZombieSimLevelPatch;
 import io.pzstorm.storm.patch.performance.UsingPlayerSweepFastPathPatch;
@@ -457,6 +458,7 @@ public class StormClassTransformers {
             registerTransformer(new GroundItemBatchSubmitPatch());
             registerTransformer(new GroundItemBatchFlushPatch());
             registerTransformer(new TreeBatchFlushPatch());
+            registerTransformer(new TreeBakePatch());
             registerTransformer(new ChunkRedrawBudgetPatch());
             registerTransformer(new ChunkRedrawCachedSquaresPatch());
             registerTransformer(new SoundEmitterStreamLoadPatch());

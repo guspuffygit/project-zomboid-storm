@@ -8,16 +8,18 @@ import java.io.InputStream;
 import org.junit.jupiter.api.Test;
 
 /**
- * Pins the vanilla call shape that {@link ChunkRedrawBudgetPatch} and {@link
- * ChunkRedrawCachedSquaresPatch} rely on, and checks each weave. A failure after a PZ update means
- * the audit in each patch's class comment has to be redone.
+ * Pins the vanilla call shape that {@link ChunkRedrawBudgetPatch}, {@link
+ * ChunkRedrawCachedSquaresPatch} and {@link TreeBakePatch} rely on, and checks each weave. A
+ * failure after a PZ update means the audit in each patch's class comment has to be redone.
  */
 class ChunkRedrawAndTreeBakePatchTest implements UnitTest {
 
     private static final String MANAGER = "zombie/iso/fboRenderChunk/FBORenderChunkManager";
     private static final String LEVELS = "zombie/iso/fboRenderChunk/FBORenderLevels";
     private static final String NLEVELS = LEVELS + "$NLevels";
+    private static final String CELL = "zombie/iso/fboRenderChunk/FBORenderCell";
     private static final String BUDGET = "io/pzstorm/storm/advice/chunkredraw/ChunkRedrawBudget";
+    private static final String BAKE = "io/pzstorm/storm/advice/treebake/TreeBake";
 
     private static byte[] read(String internalName) throws Exception {
         try (InputStream is =
@@ -50,5 +52,28 @@ class ChunkRedrawAndTreeBakePatchTest implements UnitTest {
                         woven, "invalidate", "(J)V", BUDGET, "clearCachedSquaresOnInvalidate"));
         assertEquals(
                 1, WeaveCheck.count(woven, null, null, BUDGET, "clearCachedSquaresOnInvalidate"));
+    }
+
+    @Test
+    void treeSwitchAndFrameHookReachTheBakeHelper() throws Exception {
+        byte[] raw = read(CELL);
+        assertEquals(
+                1,
+                WeaveCheck.count(
+                        raw, "checkTreeTranslucency", null, CELL, "isTreeRenderedEveryFrame"));
+        assertEquals(1, WeaveCheck.count(raw, null, null, CELL, "checkChunksWithTrees"));
+
+        byte[] woven = new TreeBakePatch().transform(raw);
+        assertEquals(1, WeaveCheck.count(woven, "checkChunksWithTrees", "(I)V", BAKE, "frame"));
+        assertEquals(1, WeaveCheck.count(woven, null, null, BAKE, "frame"));
+    }
+
+    @Test
+    void treeBakeComposesWithTheRenderLayerHoist() throws Exception {
+        byte[] raw = read(CELL);
+        byte[] woven =
+                new TreeBakePatch()
+                        .transform(new FBORenderCellRenderLayerHoistPatch().transform(raw));
+        assertEquals(1, WeaveCheck.count(woven, null, null, BAKE, "frame"));
     }
 }
