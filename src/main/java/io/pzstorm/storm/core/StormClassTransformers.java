@@ -171,6 +171,7 @@ import io.pzstorm.storm.patch.performance.ErosionMainLoadGridsquarePatch;
 import io.pzstorm.storm.patch.performance.EventTriggerFastPathPatch;
 import io.pzstorm.storm.patch.performance.FBORenderCellRenderLayerHoistPatch;
 import io.pzstorm.storm.patch.performance.FBORenderLevelsFreeSkipPatch;
+import io.pzstorm.storm.patch.performance.FenceCutawayLimitPatch;
 import io.pzstorm.storm.patch.performance.FileSystemLazyPageDrainPatch;
 import io.pzstorm.storm.patch.performance.FileSystemUpdateAsyncTransactionsPatch;
 import io.pzstorm.storm.patch.performance.FishSchoolManagerUpdatePatch;
@@ -465,6 +466,7 @@ public class StormClassTransformers {
             registerTransformer(new RetainedTreesFlushPatch());
             registerTransformer(new ChunkRedrawBudgetPatch());
             registerTransformer(new ChunkRedrawCachedSquaresPatch());
+            registerTransformer(new FenceCutawayLimitPatch());
             registerTransformer(new SoundEmitterStreamLoadPatch());
             registerTransformer(new GameSoundsProbePatch());
             registerTransformer(new TextureCompressedUploadPatch());
