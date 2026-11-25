@@ -21,6 +21,16 @@ class MainThreadOffloadPatchTest implements UnitTest {
     }
 
     @Test
+    void steamNameLookupGoesToTheCache() throws Exception {
+        byte[] raw = classBytes("zombie/Lua/LuaManager$GlobalObject");
+        assertThrows(
+                IllegalStateException.class, () -> SteamProfileNameCachePatch.requireShape(raw));
+        byte[] woven = new SteamProfileNameCachePatch().transform(raw);
+        assertTrue(woven != raw, "the patch should weave the vanilla class, not refuse it");
+        SteamProfileNameCachePatch.requireShape(woven);
+    }
+
+    @Test
     void visitedTextureFillAndUploadGoToTheHelper() throws Exception {
         byte[] raw = classBytes("zombie/worldMap/WorldMapVisited");
         WorldMapVisitedTexturePatch.requireVanilla(raw);

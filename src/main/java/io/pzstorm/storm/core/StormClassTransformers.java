@@ -330,6 +330,7 @@ import io.pzstorm.storm.patch.performance.SpriteRendererFrameFencePatch;
 import io.pzstorm.storm.patch.performance.SpriteRendererRingBufferSizingPatch;
 import io.pzstorm.storm.patch.performance.StatisticManagerUpdatePatch;
 import io.pzstorm.storm.patch.performance.StatsGetPatch;
+import io.pzstorm.storm.patch.performance.SteamProfileNameCachePatch;
 import io.pzstorm.storm.patch.performance.SteamUtilsRunLoopPatch;
 import io.pzstorm.storm.patch.performance.TestZombieSpotPlayerPatch;
 import io.pzstorm.storm.patch.performance.TextureCompressedUploadPatch;
@@ -464,6 +465,7 @@ public class StormClassTransformers {
             registerTransformer(new WorldMapPolygonBatchPatch());
             registerTransformer(new WorldMapVisitedGridClampPatch());
             registerTransformer(new WorldMapVisitedTexturePatch());
+            registerTransformer(new SteamProfileNameCachePatch());
         }
         registerTransformer(new DebugLogPatch());
         registerTransformer(new DebugLogStreamFormatPatch());
