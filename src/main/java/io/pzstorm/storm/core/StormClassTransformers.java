@@ -140,6 +140,8 @@ import io.pzstorm.storm.patch.performance.CharacterTraitsIndexedMapPatch;
 import io.pzstorm.storm.patch.performance.CharacterVariableLookupAccessorPatch;
 import io.pzstorm.storm.patch.performance.CharacterVariableResolveTypedPatch;
 import io.pzstorm.storm.patch.performance.ChunkChecksumMetricsPatch;
+import io.pzstorm.storm.patch.performance.ChunkRedrawBudgetPatch;
+import io.pzstorm.storm.patch.performance.ChunkRedrawCachedSquaresPatch;
 import io.pzstorm.storm.patch.performance.ChunkStreamWorkerMetricsPatch;
 import io.pzstorm.storm.patch.performance.ChunkUpdateTaskBufferSizingPatch;
 import io.pzstorm.storm.patch.performance.ClientChunkRequestPatch;
@@ -455,6 +457,8 @@ public class StormClassTransformers {
             registerTransformer(new GroundItemBatchSubmitPatch());
             registerTransformer(new GroundItemBatchFlushPatch());
             registerTransformer(new TreeBatchFlushPatch());
+            registerTransformer(new ChunkRedrawBudgetPatch());
+            registerTransformer(new ChunkRedrawCachedSquaresPatch());
             registerTransformer(new SoundEmitterStreamLoadPatch());
             registerTransformer(new GameSoundsProbePatch());
             registerTransformer(new TextureCompressedUploadPatch());
