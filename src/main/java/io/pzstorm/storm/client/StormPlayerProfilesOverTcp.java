@@ -32,7 +32,9 @@ public final class StormPlayerProfilesOverTcp {
             if (existing != null
                     && existing.isLoaded
                     && existing.username != null
-                    && existing.username.equals(GameClient.username)
+                    && existing.username.length > 0
+                    && GameClient.username != null
+                    && GameClient.username.equals(existing.username[0])
                     && existing.server != null
                     && existing.server.equals(GameClient.ip)) {
                 // Vanilla's fast path will already return without network.
