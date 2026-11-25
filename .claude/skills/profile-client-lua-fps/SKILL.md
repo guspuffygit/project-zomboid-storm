@@ -9,6 +9,12 @@ You want to answer "what Lua is eating my frame time?" against the running clien
 
 Every step here runs on the real client. Nothing is reset. The A/B step at the bottom is fully reversible and restores the client to the exact state you found it in.
 
+## Default: every sample runs under scripted motion
+
+Take every sample with the player moving back and forth at car speed. A parked or standing scene streams no chunks and repaints almost nothing, so its numbers do not describe play.
+
+Use the same path for before and after, and put the character back afterwards.
+
 ## When to use
 
 - Client is running at a fraction of its normal FPS and you want to know **which mod** and **which function** is responsible.
