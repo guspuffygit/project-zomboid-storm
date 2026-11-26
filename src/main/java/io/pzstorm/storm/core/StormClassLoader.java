@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.util.Arrays;
 import java.util.Objects;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.Nullable;
@@ -50,6 +51,9 @@ public class StormClassLoader extends ClassLoader {
 
     /** {@code URLClassLoader} responsible for loading mod classes and assets. */
     private URLClassLoader modResourceLoader;
+
+    /** Runtime-added library jars; null until {@link #addLibraries} runs. */
+    private volatile @Nullable URLClassLoader libraryLoader;
 
     /**
      * Create {@code StormClassLoader} with additional locations to search for resources.
@@ -99,17 +103,39 @@ public class StormClassLoader extends ClassLoader {
         modResourceLoader = classLoader;
     }
 
+    /**
+     * Adds jars whose classes this loader defines on demand, after mod jars and before the parent.
+     * Classes come out in this loader next to the game's own, so a library can link against the
+     * game's copy of a shared dependency.
+     */
+    public synchronized void addLibraries(URL... urls) {
+        URLClassLoader current = libraryLoader;
+        URL[] previous = current == null ? new URL[0] : current.getURLs();
+        URL[] all = Arrays.copyOf(previous, previous.length + urls.length);
+        System.arraycopy(urls, 0, all, previous.length, urls.length);
+        libraryLoader = new URLClassLoader("stormLibraries", all, null);
+    }
+
+    private @Nullable URL findLibraryResource(String name) {
+        URLClassLoader libraries = libraryLoader;
+        return libraries == null ? null : libraries.findResource(name);
+    }
+
     @Override
     public @Nullable URL getResource(String name) {
         Objects.requireNonNull(name);
 
         URL url = modResourceLoader.getResource(name);
+        if (url == null) {
+            url = findLibraryResource(name);
+        }
         return url == null ? parentClassLoader.getResource(name) : url;
     }
 
     @Override
     protected @Nullable URL findResource(String name) {
-        return modResourceLoader.findResource(name);
+        URL url = modResourceLoader.findResource(name);
+        return url == null ? findLibraryResource(name) : url;
     }
 
     /**
@@ -204,6 +230,16 @@ public class StormClassLoader extends ClassLoader {
         Objects.requireNonNull(name);
 
         InputStream inputStream = modResourceLoader.getResourceAsStream(name);
+        if (inputStream == null) {
+            URL library = findLibraryResource(name);
+            if (library != null) {
+                try {
+                    inputStream = library.openStream();
+                } catch (IOException e) {
+                    LOGGER.warn("Unable to read library resource {}", name, e);
+                }
+            }
+        }
         return inputStream == null ? parentClassLoader.getResourceAsStream(name) : inputStream;
     }
 
