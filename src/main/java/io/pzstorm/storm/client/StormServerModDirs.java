@@ -89,6 +89,9 @@ public final class StormServerModDirs {
             List<Long> itemIds = connectItemIds();
             List<Path> itemFolders = itemInstallFolders(itemIds);
             Map<String, String> dirs = scanItems(itemFolders);
+            if (StormEnv.isStormLocal()) {
+                preferStaged(dirs);
+            }
             serverItemFolders = itemFolders;
             serverModDirs = dirs;
             if (dirs.isEmpty()) {
@@ -119,6 +122,37 @@ public final class StormServerModDirs {
             apply(dirs);
         } catch (Throwable t) {
             LOGGER.error("Could not re-pin server workshop mod dirs", t);
+        }
+    }
+
+    /**
+     * Under {@code -DstormType=local} a mod staged in {@code Zomboid/Workshop} is the build under
+     * test, so its folder replaces the pin of the published item that carries the same id.
+     */
+    private static void preferStaged(Map<String, String> dirs) {
+        for (String stage : SteamWorkshop.instance.getStageFolders()) {
+            Path modsDir = Path.of(stage, "Contents", "mods");
+            if (!Files.isDirectory(modsDir)) {
+                continue;
+            }
+            try (DirectoryStream<Path> mods =
+                    Files.newDirectoryStream(modsDir, Files::isDirectory)) {
+                for (Path modDir : mods) {
+                    for (String modId : readModIds(modDir)) {
+                        String staged = modDir.toAbsolutePath().toString();
+                        String pinned = dirs.replace(modId, staged);
+                        if (pinned != null && !pinned.equals(staged)) {
+                            LOGGER.info(
+                                    "Local build of mod '{}' at {} replaces {}",
+                                    modId,
+                                    staged,
+                                    pinned);
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                LOGGER.warn("Could not scan staged mods dir {}: {}", modsDir, e.toString());
+            }
         }
     }
 
