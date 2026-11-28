@@ -28,7 +28,9 @@ import zombie.iso.IsoDepthHelper;
  * per-frame stagger.
  *
  * <p>Slot {@code n} is the square at {@code (n % 8, n / 8)} of the chunk. Quads keep vanilla's draw
- * order, which sorts squares by y, then x.
+ * order, which sorts squares by y, then x. A sorted build groups the quads by texture, keeping
+ * vanilla's order inside each group, so fewer runs draw. Trees of one chunk then no longer draw
+ * back to front across groups.
  */
 final class TreeMesh {
 
@@ -132,8 +134,9 @@ final class TreeMesh {
         int[] runCount = new int[MAX_QUADS];
         long[] runSlots = new long[MAX_QUADS];
         Builder b = new Builder(out, runTexture, runFirst, runCount, runSlots);
-        float originX = chunk.chunkX * 8;
-        float originY = chunk.chunkY * 8;
+        int[] order = new int[MAX_QUADS];
+        TextureID[] ids = new TextureID[MAX_QUADS];
+        int quads = 0;
         boolean any = false;
         for (int slot = 0; slot < SLOTS; slot++) {
             if (!include[slot]) {
@@ -141,28 +144,26 @@ final class TreeMesh {
             }
             Texture tex = chunk.texture[slot];
             Texture tex2 = chunk.texture2[slot];
-            float treeX = chunk.x[slot] + 1.0F;
-            float treeY = chunk.y[slot] + 1.0F;
-            float treeDepth = IsoDepthHelper.calculateDepth(treeX - 0.5F, treeY - 0.5F, 0.0F);
-            float localX = treeX - originX;
-            float localY = treeY - originY;
             if (tex != null) {
-                float y1 = tex.getOffsetY();
-                float y2 =
-                        PZMath.min(tex.getHeightOrig() - 32.0F, tex.getOffsetY() + tex.getHeight());
-                float y3 = tex.getOffsetY() + tex.getHeight();
-                b.quad(tex, y1, y2, tex == tex2, slot, localX, localY, treeDepth);
-                b.quad(tex, y2, y3, tex == tex2, slot, localX, localY, treeDepth);
+                ids[quads] = tex.getTextureId();
+                order[quads++] = slot * 3;
+                ids[quads] = tex.getTextureId();
+                order[quads++] = slot * 3 + 1;
             }
             if (tex2 != null) {
-                float y1 = tex2.getOffsetY();
-                float y2 = tex2.getOffsetY() + tex2.getHeight();
-                b.quad(tex2, y1, y2, true, slot, localX, localY, treeDepth);
+                ids[quads] = tex2.getTextureId();
+                order[quads++] = slot * 3 + 2;
             }
             any = true;
         }
         if (!any) {
             return null;
+        }
+        order = groupByKey(ids, order, quads);
+        float originX = chunk.chunkX * 8;
+        float originY = chunk.chunkY * 8;
+        for (int i = 0; i < quads; i++) {
+            emit(b, chunk, order[i], originX, originY);
         }
         TreeMesh mesh =
                 new TreeMesh(
@@ -192,6 +193,59 @@ final class TreeMesh {
             mesh.y[slot] = chunk.y[slot];
         }
         return mesh;
+    }
+
+    /**
+     * Writes quad {@code code % 3} of slot {@code code / 3}: the lower and upper part of the first
+     * texture, then the second texture.
+     */
+    private static void emit(Builder b, ChunkTrees chunk, int code, float originX, float originY) {
+        int slot = code / 3;
+        int part = code % 3;
+        Texture tex = chunk.texture[slot];
+        Texture tex2 = chunk.texture2[slot];
+        float treeX = chunk.x[slot] + 1.0F;
+        float treeY = chunk.y[slot] + 1.0F;
+        float treeDepth = IsoDepthHelper.calculateDepth(treeX - 0.5F, treeY - 0.5F, 0.0F);
+        float localX = treeX - originX;
+        float localY = treeY - originY;
+        if (part == 2) {
+            float y1 = tex2.getOffsetY();
+            float y2 = tex2.getOffsetY() + tex2.getHeight();
+            b.quad(tex2, y1, y2, true, slot, localX, localY, treeDepth);
+            return;
+        }
+        float y1 = tex.getOffsetY();
+        float y2 = PZMath.min(tex.getHeightOrig() - 32.0F, tex.getOffsetY() + tex.getHeight());
+        float y3 = tex.getOffsetY() + tex.getHeight();
+        if (part == 0) {
+            b.quad(tex, y1, y2, tex == tex2, slot, localX, localY, treeDepth);
+        } else {
+            b.quad(tex, y2, y3, tex == tex2, slot, localX, localY, treeDepth);
+        }
+    }
+
+    /**
+     * Reorders the first {@code n} entries of {@code order} so equal keys sit together. Groups
+     * follow the first appearance of their key, and each group keeps its input order.
+     */
+    static int[] groupByKey(Object[] keys, int[] order, int n) {
+        int[] out = new int[n];
+        boolean[] taken = new boolean[n];
+        int k = 0;
+        for (int i = 0; i < n; i++) {
+            if (taken[i]) {
+                continue;
+            }
+            Object key = keys[i];
+            for (int j = i; j < n; j++) {
+                if (!taken[j] && keys[j] == key) {
+                    out[k++] = order[j];
+                    taken[j] = true;
+                }
+            }
+        }
+        return out;
     }
 
     private static boolean ready(Texture tex) {

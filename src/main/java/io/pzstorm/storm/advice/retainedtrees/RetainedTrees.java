@@ -42,8 +42,8 @@ import zombie.popman.ObjectPool;
  * #UNSEEN_FRAMES} frames is dropped and its buffer freed on the render thread.
  *
  * <p>Any throwable latches {@link #failed}, and every tree draws as vanilla from then on. {@link
- * #enabled} can be flipped at any frame and takes effect at the next frame start. {@link #stats()}
- * is reachable through Java eval.
+ * #enabled} can be flipped at any frame and takes effect at the next frame start. Meshes are built
+ * grouped by texture. {@link #stats()} is reachable through Java eval.
  */
 public final class RetainedTrees {
 
@@ -55,7 +55,6 @@ public final class RetainedTrees {
     public static volatile boolean enabled =
             !"false".equalsIgnoreCase(System.getProperty("storm.client.retainedTrees"));
     public static volatile boolean failed;
-
     public static volatile int treesRetainedLastFrame;
     public static volatile int fallbacksLastFrame;
     public static volatile int drawsLastFrame;
