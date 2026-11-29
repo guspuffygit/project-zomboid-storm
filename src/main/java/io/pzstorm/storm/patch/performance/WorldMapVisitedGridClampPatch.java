@@ -18,7 +18,12 @@ import net.bytebuddy.pool.TypePool;
  * a 501-cell world, a quarter of the render thread for a 204 px minimap. This patch brackets {@code
  * renderGrid} with the visible cell range and puts enter advice on the two line methods that skips
  * an empty strip and clamps the loop of a real one to the visible cells. See {@link
- * io.pzstorm.storm.advice.worldmap.StormWorldMapGridClamp}. The in-bounds pass is untouched.
+ * io.pzstorm.storm.advice.worldmap.StormWorldMapGridClamp}.
+ *
+ * <p>The pass inside the bounds loops over the whole world too, because {@code renderGrid} is
+ * handed the world's bounds and not the view's. The enter advice gives the grid to {@link
+ * io.pzstorm.storm.advice.worldmap.StormWorldMapGridView}, which draws the same lines for the steps
+ * the widget can show and skips the game's body. The cheaper tiers cannot reach those loops.
  *
  * <p>Fails soft: the class stays vanilla unless all three methods carry their advice and {@code
  * renderGrid} still makes the audited eight calls.
@@ -27,12 +32,16 @@ import net.bytebuddy.pool.TypePool;
  * renderY, minX, minY, maxX, maxY, worldScale, mult, r, g, b, a)} in grid units of 32 squares, with
  * vertical stepping {@code minX..maxX} and horizontal stepping {@code minY..maxY}; {@code
  * renderGrid} still receiving the visible range in cells as arguments 2 to 5 and being the only
- * caller of both line methods.
+ * caller of both line methods. {@code StormWorldMapGridView.draw} is a copy of the body of {@code
+ * renderGrid}, so any change to that body (zoom steps, line endpoints, texture coordinates, the
+ * {@code UVOffset} uniform, the fields {@code gridColor}, {@code textureId}, {@code textureW},
+ * {@code textureH}, {@code gridShaderProgram}) has to be carried over.
  */
 public class WorldMapVisitedGridClampPatch extends StormClassTransformer {
 
     static final String TARGET_INTERNAL = "zombie/worldMap/WorldMapVisited";
     static final String HELPER_INTERNAL = "io/pzstorm/storm/advice/worldmap/StormWorldMapGridClamp";
+    static final String VIEW_INTERNAL = "io/pzstorm/storm/advice/worldmap/StormWorldMapGridView";
     static final String RENDER_GRID_DESCRIPTOR = "(FFIIIIFF)V";
     static final String LINES_DESCRIPTOR = "(FFIIIIFIFFFF)V";
     static final String VERTICAL = "renderGridLinesVertical";
@@ -65,6 +74,7 @@ public class WorldMapVisitedGridClampPatch extends StormClassTransformer {
         WeaveCheck.require(woven, null, null, TARGET_INTERNAL, VERTICAL, 4);
         WeaveCheck.require(woven, null, null, TARGET_INTERNAL, HORIZONTAL, 4);
         WeaveCheck.require(woven, grid, RENDER_GRID_DESCRIPTOR, HELPER_INTERNAL, "begin", 1);
+        WeaveCheck.require(woven, grid, RENDER_GRID_DESCRIPTOR, VIEW_INTERNAL, "draw", 1);
         if (WeaveCheck.count(woven, grid, RENDER_GRID_DESCRIPTOR, HELPER_INTERNAL, "end") < 1) {
             throw new IllegalStateException("renderGrid does not close the grid view");
         }

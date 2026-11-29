@@ -50,6 +50,14 @@ class WorldMapVisitedGridClampPatchTest implements UnitTest {
         assertEquals(1, WeaveCheck.count(woven, "renderGrid", GRID, HELPER, "begin"));
         assertTrue(WeaveCheck.count(woven, "renderGrid", GRID, HELPER, "end") >= 1);
         assertEquals(1, WeaveCheck.count(woven, null, null, HELPER, "begin"), "no leak");
+        assertEquals(
+                1,
+                WeaveCheck.count(
+                        woven,
+                        "renderGrid",
+                        GRID,
+                        WorldMapVisitedGridClampPatch.VIEW_INTERNAL,
+                        "draw"));
 
         assertEquals(
                 1, WeaveCheck.count(woven, "renderGridLinesVertical", LINES, HELPER, "startX"));
