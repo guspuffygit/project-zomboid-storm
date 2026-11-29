@@ -36,6 +36,9 @@ public class UIWorldMapPatch extends StormClassTransformer {
                 @Advice.This Object uiWorldMap,
                 @Advice.FieldValue("renderer") WorldMapRenderer renderer) {
 
+            if (!StormEventDispatcher.hasHandlers(OnWorldMapRenderEvent.class)) {
+                return;
+            }
             try {
                 UIWorldMapWrapper uiWorldMapWrapper = new UIWorldMapWrapper(uiWorldMap);
                 OnWorldMapRenderEvent event =
