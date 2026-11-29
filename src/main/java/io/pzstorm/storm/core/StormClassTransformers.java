@@ -358,6 +358,7 @@ import io.pzstorm.storm.patch.performance.VehicleZoneDedupPatch;
 import io.pzstorm.storm.patch.performance.VirtualAnimalStridePatch;
 import io.pzstorm.storm.patch.performance.WarManagerUpdatePatch;
 import io.pzstorm.storm.patch.performance.WeatherFxScanSkipPatch;
+import io.pzstorm.storm.patch.performance.WorldMapFeatureViewPatch;
 import io.pzstorm.storm.patch.performance.WorldMapLineStringFlushPatch;
 import io.pzstorm.storm.patch.performance.WorldMapPolygonBatchPatch;
 import io.pzstorm.storm.patch.performance.WorldMapServerWriteSavefilePatch;
@@ -477,6 +478,7 @@ public class StormClassTransformers {
             registerTransformer(new WorldMapLineStringFlushPatch());
             registerTransformer(new WorldMapPolygonBatchPatch());
             registerTransformer(new WorldMapVisitedGridClampPatch());
+            registerTransformer(new WorldMapFeatureViewPatch());
             registerTransformer(new WorldMapVisitedTexturePatch());
             registerTransformer(new SteamProfileNameCachePatch());
             registerTransformer(new ZLoggerSizeCheckPatch());
