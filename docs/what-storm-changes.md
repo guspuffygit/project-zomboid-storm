@@ -169,6 +169,12 @@ Each line below is a vanilla bug Storm patches out, all default-on.
 
 ## Client-side behavior
 
+Storm also runs Lua from its own jar (`src/main/resources/lua/`), after the game's Lua loads.
+`lua/client/` runs in multiplayer clients, `lua/player/` in every game client including the main
+menu and single player, `lua/server/` on the server and `lua/shared/` everywhere. This Lua is not
+part of the Lua checksum, so it can change with a CDN release. Lua and translations in a mod's jar
+are described in the [Mod Author Guide](mod-author-guide.md#lua-and-translations-in-a-mod-jar).
+
 Player-facing conveniences come in two forms. Most are Lua files shipped inside
 Storm's jar under `media/lua/client/`; they reach connected players through the
 vanilla mod-distribution flow and talk back to the server over

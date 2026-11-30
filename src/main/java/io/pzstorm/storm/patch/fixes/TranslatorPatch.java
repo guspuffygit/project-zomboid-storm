@@ -1,6 +1,7 @@
 package io.pzstorm.storm.patch.fixes;
 
 import io.pzstorm.storm.core.StormClassTransformer;
+import io.pzstorm.storm.lua.JarTranslations;
 import net.bytebuddy.asm.Advice;
 import net.bytebuddy.dynamic.ClassFileLocator;
 import net.bytebuddy.dynamic.DynamicType;
@@ -20,6 +21,10 @@ import net.bytebuddy.pool.TypePool;
  * path minus the per-frame exception and log line. All other calls, including zero-arg texts
  * without positional specifiers (which need {@code %%} collapsing), run the original method
  * unchanged.
+ *
+ * <p>{@code LoadFilesAdvice} runs {@link JarTranslations} after {@code loadFiles}. PZ-update
+ * re-validation: {@code loadFiles} still clears and refills every map in {@code BY_NAME}, and
+ * {@code BY_NAME} still holds the maps {@code getText} reads.
  *
  * <p>Two earlier advices were retired as vanilla absorbed or defused their bugs:
  *
@@ -46,13 +51,30 @@ public class TranslatorPatch extends StormClassTransformer {
     public DynamicType.Builder<Object> dynamicType(
             ClassFileLocator locator, TypePool typePool, DynamicType.Builder<Object> builder) {
         return builder.visit(
-                Advice.to(ZeroArgFormatAdvice.class)
-                        .on(
-                                ElementMatchers.named("reportMissingArgumentsFromPastAbuse")
-                                        .and(
-                                                ElementMatchers.takesArguments(
-                                                        String.class, String.class, Object[].class))
-                                        .and(ElementMatchers.isStatic())));
+                        Advice.to(ZeroArgFormatAdvice.class)
+                                .on(
+                                        ElementMatchers.named("reportMissingArgumentsFromPastAbuse")
+                                                .and(
+                                                        ElementMatchers.takesArguments(
+                                                                String.class,
+                                                                String.class,
+                                                                Object[].class))
+                                                .and(ElementMatchers.isStatic())))
+                .visit(
+                        Advice.to(LoadFilesAdvice.class)
+                                .on(
+                                        ElementMatchers.named("loadFiles")
+                                                .and(ElementMatchers.takesNoArguments())
+                                                .and(ElementMatchers.isStatic())));
+    }
+
+    /** Adds the strings in Storm's own jar each time the game reloads its translations. */
+    public static class LoadFilesAdvice {
+
+        @Advice.OnMethodExit
+        public static void onExit() {
+            JarTranslations.apply();
+        }
     }
 
     public static class ZeroArgFormatAdvice {

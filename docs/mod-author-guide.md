@@ -120,11 +120,24 @@ mod-distribution flow. Symbols are safe to call from any Lua script after
 | `PersistedTable:save(file, tbl)` / `PersistedTable:read(file)` | Persist a flat `key=value` Lua table to a Zomboid-managed text file and read it back. Skips function / table values. Useful for per-player UI preference toggles read by Storm-shipped client Lua. |
 | `StormBase64.encode(bytes [, start, end])` / `StormBase64.decode(str)` | Pure-Lua base64 codec; mods can use it for binary `sendClientCommand` payloads since vanilla Lua can't carry raw bytes through the network table. |
 
-Any Lua files placed under `lua/` inside a mod jar are automatically loaded
-into the server's Lua environment on `OnZomboidGlobalsLoad` and reach
-connected players' game clients via PZ's standard mod-download flow, so a
-Storm mod can ship its client / server / shared scripts inside the same jar
-as its Java code.
+## Lua and translations in a mod jar
+
+Storm runs Lua files packed in a mod jar on `OnZomboidGlobalsLoad`, after the game's Lua loads.
+
+| Path in the jar | Runs on |
+|-----------------|---------|
+| `lua/player/**.lua` | Every game client, including the main menu and single player. The dedicated server skips it. |
+| `lua/**.lua` elsewhere | Every JVM that loaded the jar, clients and the dedicated server. |
+
+A jar's strings go in `translate/<LANG>/<name>.json`, for example `translate/EN/UI.json`. `<name>`
+must be a file the game itself reads. Storm adds the strings each time the game loads its
+translations, and the game's language fallbacks apply.
+
+- A string the game or another mod already defines wins.
+- `%1` becomes `%1$s`, as in the game's own files.
+- A file that cannot be read is logged and skipped.
+
+Neither is part of the Lua checksum.
 
 ## Built-in Server Commands
 

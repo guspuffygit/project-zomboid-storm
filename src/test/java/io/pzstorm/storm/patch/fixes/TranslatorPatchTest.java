@@ -70,6 +70,49 @@ class TranslatorPatchTest implements UnitTest {
                 "ZeroArgFormatAdvice must not leak into Translator." + SIBLING_METHOD);
     }
 
+    @Test
+    void patchAddsTheJarStringsInLoadFilesOnly() throws Exception {
+        byte[] rawClass = readClassBytes(TRANSLATOR + ".class");
+        byte[] transformed = new TranslatorPatch().transform(rawClass);
+
+        assertEquals(1, countJarCalls(transformed, "loadFiles"));
+        assertEquals(0, countJarCalls(transformed, SIBLING_METHOD));
+    }
+
+    private static int countJarCalls(byte[] classBytes, String method) {
+        int[] hits = new int[1];
+        new ClassReader(classBytes)
+                .accept(
+                        new ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    int access,
+                                    String name,
+                                    String descriptor,
+                                    String signature,
+                                    String[] exceptions) {
+                                if (!method.equals(name)) {
+                                    return null;
+                                }
+                                return new MethodVisitor(Opcodes.ASM9) {
+                                    @Override
+                                    public void visitMethodInsn(
+                                            int opcode,
+                                            String owner,
+                                            String called,
+                                            String calledDesc,
+                                            boolean isInterface) {
+                                        if (owner.equals("io/pzstorm/storm/lua/JarTranslations")) {
+                                            hits[0]++;
+                                        }
+                                    }
+                                };
+                            }
+                        },
+                        ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
+        return hits[0];
+    }
+
     private byte[] readClassBytes(String resourcePath) throws Exception {
         try (InputStream is = getClass().getClassLoader().getResourceAsStream(resourcePath)) {
             assertNotNull(is, resourcePath + " must be on the test classpath");

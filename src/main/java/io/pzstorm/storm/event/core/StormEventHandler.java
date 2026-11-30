@@ -131,6 +131,10 @@ public class StormEventHandler {
                     String name = entry.getName();
 
                     if (name.startsWith("lua/") && !entry.isDirectory() && name.endsWith(".lua")) {
+                        if (!shouldLoadFromMod(name, GameServer.server)) {
+                            LOGGER.debug("Skipping lua: {} in {}", name, modJar.getName());
+                            continue;
+                        }
                         LOGGER.debug("Found: {} in {}", name, modJar.getName());
                         try (InputStream is = modJar.getInputStream(entry)) {
                             String luaCode = new String(is.readAllBytes(), StandardCharsets.UTF_8);
@@ -145,21 +149,8 @@ public class StormEventHandler {
 
             List<String> luaPaths = discoverLuaResources();
             for (String luaPath : luaPaths) {
-                if (luaPath.startsWith("lua/stubs/")) {
-                    // LuaLS @meta stubs: running them replaces the Java-backed Storm table
-                    LOGGER.debug("Skipping stub lua: {}", luaPath);
-                    continue;
-                }
-                if (luaPath.startsWith("lua/filehooks/")) {
-                    // LuaFileHooks runs these right after the game file they patch
-                    continue;
-                }
-                if (luaPath.startsWith("lua/client/") && !GameClient.client) {
-                    LOGGER.debug("Skipping client lua (not a client): {}", luaPath);
-                    continue;
-                }
-                if (luaPath.startsWith("lua/server/") && !GameServer.server) {
-                    LOGGER.debug("Skipping server lua (not a server): {}", luaPath);
+                if (!shouldLoad(luaPath, GameClient.client, GameServer.server)) {
+                    LOGGER.debug("Skipping lua: {}", luaPath);
                     continue;
                 }
                 loadFromResourcePath("/" + luaPath);
@@ -184,6 +175,37 @@ public class StormEventHandler {
             LOGGER.error("Unable to load lua files from resources", e);
             throw new RuntimeException(e);
         }
+    }
+
+    /**
+     * Picks the jar Lua a JVM runs by its folder. {@code lua/client/} runs in multiplayer clients
+     * only. {@code lua/player/} runs wherever there is a player, the main menu and single player
+     * included.
+     */
+    static boolean shouldLoad(String luaPath, boolean client, boolean server) {
+        if (luaPath.startsWith("lua/stubs/")) {
+            // LuaLS @meta stubs: running them replaces the Java-backed Storm table
+            return false;
+        }
+        if (luaPath.startsWith("lua/filehooks/")) {
+            // LuaFileHooks runs these right after the game file they patch
+            return false;
+        }
+        if (luaPath.startsWith("lua/client/")) {
+            return client;
+        }
+        if (luaPath.startsWith("lua/player/")) {
+            return !server;
+        }
+        if (luaPath.startsWith("lua/server/")) {
+            return server;
+        }
+        return true;
+    }
+
+    /** A mod jar's Lua runs everywhere, except that {@code lua/player/} skips the server. */
+    static boolean shouldLoadFromMod(String luaPath, boolean server) {
+        return !server || !luaPath.startsWith("lua/player/");
     }
 
     private static void loadFromResourcePath(String path) {
