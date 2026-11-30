@@ -19,10 +19,10 @@ import zombie.iso.objects.IsoHutch;
  *
  * <p>{@code Food.checkEggHatch(IsoHutch)} declares {@code int x = 0, y = 0, z = 0} and only assigns
  * them inside its {@code hutch == null} branch (world item / container / vehicle / player). The one
- * caller that passes a non-null hutch — {@code IsoHutch.update()} hatching nest box eggs —
- * therefore constructs every chick as {@code new IsoAnimal(cell, 0, 0, 0, ...)}, i.e. at world
- * position {@code (0.5, 0.5, 0.0)}, the map origin. The {@code x == 0 && y == 0} sanity guard in
- * the same method cannot fire because it too lives inside the {@code hutch == null} branch.
+ * caller that passes a non-null hutch — {@code Food.updateInHutch}, for nest box eggs — therefore
+ * constructs every chick as {@code new IsoAnimal(cell, 0, 0, 0, ...)}, i.e. at world position
+ * {@code (0.5, 0.5, 0.0)}, the map origin. The {@code x == 0 && y == 0} sanity guard in the same
+ * method cannot fire because it too lives inside the {@code hutch == null} branch.
  *
  * <p>The player-visible symptom is sync relevancy, not a chick standing at the corner. {@code
  * AnimalSynchronizationManager.sendUpdateToClient} gates every animal update on {@code
@@ -58,6 +58,13 @@ import zombie.iso.objects.IsoHutch;
  * checkEggHatch}: the egg's container is captured on entry (the hatch removes the egg from it), and
  * on a successful non-hutch hatch every origin-positioned boxed animal in that container is moved
  * to the container's resolved world square.
+ *
+ * <h2>The egg that stays in the nest box</h2>
+ *
+ * <p>The hutch branch of {@code checkEggHatch} leaves the egg alone, and {@code Food.update()}
+ * ignores the method's result, so a hatched egg stays in its nest box with {@code fertilizedTime}
+ * back at zero and hatches again. {@link #removeHatchedHutchEgg} removes it from the same exit
+ * advice. {@code NestBox.update} iterates over a copy and reports the change, so the hutch syncs.
  *
  * <p>The decision logic ({@link #needsFix}, {@link #isAtOrigin}) is split out from the I/O so it
  * can be unit-tested without game classes on the classpath.
@@ -150,6 +157,19 @@ public final class CoopHatchPositionFix {
             return null;
         }
         return egg.getContainer();
+    }
+
+    /**
+     * Take an egg that just hatched inside a hutch out of its nest box.
+     *
+     * @param eggRef the {@code Food} whose hatch was checked
+     * @param hutchRef the {@code IsoHutch} argument, null for an egg outside a nest box
+     * @param hatched the method's return value
+     */
+    public static void removeHatchedHutchEgg(Object eggRef, Object hutchRef, boolean hatched) {
+        if (hatched && hutchRef != null) {
+            ((IsoHutch) hutchRef).removeEgg((Food) eggRef);
+        }
     }
 
     /**

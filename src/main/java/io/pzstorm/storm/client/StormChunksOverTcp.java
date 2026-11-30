@@ -23,6 +23,7 @@ import zombie.core.raknet.UdpConnection;
 import zombie.iso.WorldStreamer;
 import zombie.network.GameClient;
 import zombie.network.PacketTypes;
+import zombie.network.packets.NotRequiredInZipPacket;
 
 /**
  * Client side of loading-phase chunk streaming over the Storm game-port TCP channel.
@@ -57,7 +58,7 @@ public final class StormChunksOverTcp {
     /** Vanilla ccr batch size; the server endpoint enforces the same cap. */
     private static final int BATCH_SIZE = 20;
 
-    /** Vanilla {@code MAX_CHUNK_SEND_TRIES}: retries for chunks the server is still loading. */
+    /** Attempts for a chunk the server is still loading, before vanilla's UDP queue takes over. */
     private static final int MAX_RETRIES = 3;
 
     private static final long RETRY_DELAY_MILLIS = 250;
@@ -89,8 +90,9 @@ public final class StormChunksOverTcp {
     private static final LinkedBlockingQueue<Batch> dispatchQueue = new LinkedBlockingQueue<>();
 
     /**
-     * Requests the TCP path gave up on. Filled by the worker, drained on the client main thread by
-     * {@link #dispatchStaged()}, the same thread vanilla sends its own {@code RequestZipList} from.
+     * Requests the TCP path gave up on or the server was not ready to answer. Filled by the worker,
+     * drained on the client main thread by {@link #dispatchStaged()}, the same thread vanilla sends
+     * its own {@code RequestZipList} from.
      */
     private static final ConcurrentLinkedQueue<Batch> udpResend = new ConcurrentLinkedQueue<>();
 
@@ -205,7 +207,8 @@ public final class StormChunksOverTcp {
                         type.packetPriority, type.packetReliability, type.orderingChannel);
             }
             resendFailures = 0;
-            LOGGER.info("Re-issued {} chunk request(s) over UDP after a TCP failure", lost.size());
+            LOGGER.info(
+                    "Re-issued {} chunk request(s) over UDP that TCP did not answer", lost.size());
         } catch (Throwable t) {
             List<Staged> unsent = new ArrayList<>(lost.subList(from, lost.size()));
             if (++resendFailures < MAX_RESEND_FAILURES && session != null) {
@@ -375,27 +378,37 @@ public final class StormChunksOverTcp {
                     outstanding.remove(entry.requestNumber());
                 }
                 case StormChunkWire.KIND_NOT_REQUIRED -> {
-                    applyNotRequired(entry.requestNumber(), entry.sameOnServer());
+                    applyNotRequired(entry.requestNumber(), entry.result());
                     outstanding.remove(entry.requestNumber());
                 }
-                case StormChunkWire.KIND_RETRY -> {
-                    if (request.attempts() + 1 >= MAX_RETRIES) {
-                        // Vanilla terminal verdict after 3 tries: sameOnServer = (crc == 0).
-                        applyNotRequired(entry.requestNumber(), request.crc() == 0);
-                        outstanding.remove(entry.requestNumber());
-                    } else {
-                        retries.add(
-                                new Staged(
-                                        request.requestNumber(),
-                                        request.wx(),
-                                        request.wy(),
-                                        request.crc(),
-                                        request.attempts() + 1));
-                    }
-                }
+                case StormChunkWire.KIND_RETRY -> retry(session, request, retries, outstanding);
                 default -> throw new IllegalStateException("unknown entry kind " + entry.kind());
             }
         }
+    }
+
+    /**
+     * Ask again over TCP, or after {@link #MAX_RETRIES} attempts hand the request to vanilla's UDP
+     * queue, which loads the cell and answers once the chunk is ready or known to be corrupt. The
+     * session stays healthy.
+     */
+    static void retry(
+            StormTcpChannel.Session session,
+            Staged request,
+            List<Staged> retries,
+            Map<Integer, Staged> outstanding) {
+        if (request.attempts() + 1 < MAX_RETRIES) {
+            retries.add(
+                    new Staged(
+                            request.requestNumber(),
+                            request.wx(),
+                            request.wy(),
+                            request.crc(),
+                            request.attempts() + 1));
+            return;
+        }
+        udpResend.add(new Batch(session, List.of(request)));
+        outstanding.remove(request.requestNumber());
     }
 
     private static String toJson(List<Staged> batch) throws Exception {
@@ -448,11 +461,11 @@ public final class StormChunksOverTcp {
         brokenSession = null;
     }
 
-    private static void applyNotRequired(int requestNumber, boolean sameOnServer) {
+    private static void applyNotRequired(int requestNumber, NotRequiredInZipPacket.Result result) {
         ByteBuffer buffer = ByteBuffer.allocate(9);
         buffer.putInt(1); // count
         buffer.putInt(requestNumber);
-        buffer.put((byte) (sameOnServer ? 1 : 0));
+        buffer.put((byte) result.ordinal());
         buffer.position(0);
         RECEIVE_LOCK.lock();
         try {

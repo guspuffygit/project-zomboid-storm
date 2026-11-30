@@ -196,9 +196,15 @@ Violating any of these hangs loading or corrupts `pendingRequests`.
   Storm's worker now calls them too.
 - Batch at 20, matching vanilla's per-tick `ccr` size, so main-thread cost per
   request equals vanilla's cost per tick.
-- A chunk that is neither loaded nor on disk gets a `RETRY` verdict; the cell may
-  be mid-load. The client retries 3 times at 250 ms, mirroring vanilla's
-  re-queue rule.
+- A chunk that is not loaded, and whose file is missing or fails
+  `IsoChunk.validateByteBufferHeader`, gets a `RETRY` verdict; the cell may be
+  mid-load. The client tries 3 times at 250 ms, then re-issues that request over
+  UDP so vanilla's `queueUntilGenerated` loads the cell and answers. The session
+  stays on TCP.
+- `NOT_REQUIRED` carries the `NotRequiredInZipPacket.Result` ordinal. A chunk in
+  `ServerCell.corruptChunks` answers `Corrupt`, and a failed serialize answers
+  `SendError`. The reader rejects an ordinal it does not know, which sends the
+  batch to UDP.
 
 ## Fail-soft rules
 
@@ -321,7 +327,7 @@ when the game version bumps.
 | `PacketTypes.PacketType.send` | Diversion hook (both JVMs) |
 | `UdpConnection.bb`, 3-byte packet header (`(byte)134` + short ordinal) | Reading the built packet out of the buffer |
 | `LoginPacket.processServer`, `RequestDataPacket.largeFileBb`, `RequestDataManager.disconnect` | Login reply capture and the synthetic `FullData` frame |
-| `WorldStreamer.updateMain` / `receiveChunkPart` / `receiveNotRequired`, `RequestZipListPacket.write` | Chunk diversion |
+| `WorldStreamer.updateMain` / `receiveChunkPart` / `receiveNotRequired`, `RequestZipListPacket.write`, `NotRequiredInZipPacket.Result` order, `ServerMap.getChunkIsCorrupt`, `IsoChunk.validateByteBufferHeader` | Chunk diversion |
 | `NetChecksum.Comparer.beginCompare`, `ChecksumPacket.parse` / `parseServer` | Checksum exchange |
 | `LoadingQueueState.update`, `QueuePacket` client format | Queue drain on the main thread |
 | `ClientPlayerDB.clientLoadNetworkPlayer`, `GameClient.GameLoadingRequestData` | Profile and payload fast paths |

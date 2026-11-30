@@ -21,6 +21,7 @@ import zombie.characters.Capability;
 import zombie.iso.IsoChunk;
 import zombie.network.ChunkChecksum;
 import zombie.network.ServerMap;
+import zombie.network.packets.NotRequiredInZipPacket;
 
 /**
  * Serves world-chunk downloads over the game-port TCP channel for the loading phase, replacing
@@ -34,9 +35,9 @@ import zombie.network.ServerMap;
  * pool thread (matching the vanilla worker thread). Batches are capped at vanilla's 20-chunk ccr
  * size so the main-thread cost per request equals vanilla's per-tick cost.
  *
- * <p>A chunk that is neither loaded nor on disk gets a {@code RETRY} verdict — vanilla re-queues
- * such chunks for up to 3 attempts across ticks because the cell may be mid-load; here the client
- * owns the retry loop.
+ * <p>A chunk that is not loaded and has no readable file gets a {@code RETRY} verdict where vanilla
+ * calls {@code queueUntilGenerated}, because the cell may be mid-load. The client owns the retry
+ * loop and hands a chunk that stays unready to vanilla's UDP queue.
  */
 public class GamePortChunkEndpoints {
 
@@ -47,7 +48,7 @@ public class GamePortChunkEndpoints {
         public record Entry(int requestNumber, int wx, int wy, long crc) {}
     }
 
-    private record Serialized(byte[][] raw, boolean[] failed) {}
+    record Serialized(byte[][] raw, NotRequiredInZipPacket.Result[] results) {}
 
     @GameHttpEndpoint(path = "/storm/game/chunks", method = "POST")
     public static void chunks(HttpRequestEvent event, ChunkBatchBody body) throws IOException {
@@ -70,7 +71,7 @@ public class GamePortChunkEndpoints {
                             .get(SERIALIZE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
             List<StormChunkWire.Entry> entries = new ArrayList<>(requests.size());
             for (int i = 0; i < requests.size(); i++) {
-                entries.add(resolve(requests.get(i), serialized.raw()[i], serialized.failed()[i]));
+                entries.add(resolve(requests.get(i), serialized.raw()[i], serialized.results()[i]));
             }
             event.setContentType("application/octet-stream");
             event.send(200, StormChunkWire.write(entries));
@@ -85,16 +86,22 @@ public class GamePortChunkEndpoints {
     /**
      * Mirrors the in-memory branch of {@code PlayerDownloadServer.update()}: serialize every
      * requested chunk that is loaded in {@code ServerMap}. Main thread only; {@code raw[i]} stays
-     * null for not-loaded chunks (resolved from disk on the HTTP thread), {@code failed[i]} marks a
-     * serialization error (vanilla answers it with {@code NotRequiredInZip(sameOnServer=false)}).
+     * null for not-loaded chunks (resolved from disk on the HTTP thread). {@code results[i]} is
+     * {@code Corrupt} for a chunk the server could not read and {@code SendError} for a
+     * serialization error.
      */
-    private static Serialized serializeLoaded(List<ChunkBatchBody.Entry> requests) {
+    static Serialized serializeLoaded(List<ChunkBatchBody.Entry> requests) {
         byte[][] raw = new byte[requests.size()][];
-        boolean[] failed = new boolean[requests.size()];
+        NotRequiredInZipPacket.Result[] results =
+                new NotRequiredInZipPacket.Result[requests.size()];
         ByteBuffer bb = ByteBuffer.allocate(16384);
         CRC32 crc32 = new CRC32();
         for (int i = 0; i < requests.size(); i++) {
             ChunkBatchBody.Entry request = requests.get(i);
+            if (ServerMap.instance.getChunkIsCorrupt(request.wx(), request.wy())) {
+                results[i] = NotRequiredInZipPacket.Result.Corrupt;
+                continue;
+            }
             IsoChunk chunk = ServerMap.instance.getChunk(request.wx(), request.wy());
             if (chunk != null && chunk.loaded) {
                 try {
@@ -106,36 +113,42 @@ public class GamePortChunkEndpoints {
                             request.wx(),
                             request.wy(),
                             e);
-                    failed[i] = true;
+                    results[i] = NotRequiredInZipPacket.Result.SendError;
                 }
             }
         }
-        return new Serialized(raw, failed);
+        return new Serialized(raw, results);
     }
 
     /** Disk fallback + CRC shortcut + compression; mirrors {@code WorkerThread.sendArray}. */
-    private static StormChunkWire.Entry resolve(
-            ChunkBatchBody.Entry request, byte[] raw, boolean failed) throws IOException {
-        if (failed) {
-            return StormChunkWire.Entry.notRequired(request.requestNumber(), false);
+    static StormChunkWire.Entry resolve(
+            ChunkBatchBody.Entry request, byte[] raw, NotRequiredInZipPacket.Result result)
+            throws IOException {
+        if (result != null) {
+            return StormChunkWire.Entry.notRequired(request.requestNumber(), result);
         }
         if (raw == null) {
             if (request.crc() != 0
                     && ChunkChecksum.getChecksum(request.wx(), request.wy()) == request.crc()) {
-                return StormChunkWire.Entry.notRequired(request.requestNumber(), true);
+                return StormChunkWire.Entry.notRequired(
+                        request.requestNumber(), NotRequiredInZipPacket.Result.SameOnServer);
             }
             File file = ChunkMapFilenames.instance.getFilename(request.wx(), request.wy());
             if (file == null || !file.exists()) {
                 return StormChunkWire.Entry.retry(request.requestNumber());
             }
             ByteBuffer bb = IsoChunk.SafeRead(request.wx(), request.wy(), null);
+            if (!IsoChunk.validateByteBufferHeader(bb)) {
+                return StormChunkWire.Entry.retry(request.requestNumber());
+            }
             raw = Arrays.copyOf(bb.array(), bb.limit());
         }
         if (request.crc() != 0) {
             CRC32 crc = new CRC32();
             crc.update(raw, 0, raw.length);
             if (crc.getValue() == request.crc()) {
-                return StormChunkWire.Entry.notRequired(request.requestNumber(), true);
+                return StormChunkWire.Entry.notRequired(
+                        request.requestNumber(), NotRequiredInZipPacket.Result.SameOnServer);
             }
         }
         return StormChunkWire.Entry.data(request.requestNumber(), deflate(raw));
