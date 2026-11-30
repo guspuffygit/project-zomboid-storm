@@ -291,6 +291,7 @@ import io.pzstorm.storm.patch.performance.NetworkZombiePackerPostUpdatePatch;
 import io.pzstorm.storm.patch.performance.ObjectIDManagerCheckSaveDataPatch;
 import io.pzstorm.storm.patch.performance.ObjectRenderEffectsUpdateStaticPatch;
 import io.pzstorm.storm.patch.performance.PacketLimitMetricsPatch;
+import io.pzstorm.storm.patch.performance.PacketRateBypassPatch;
 import io.pzstorm.storm.patch.performance.PacketValidatorUpdatePatch;
 import io.pzstorm.storm.patch.performance.PathfindChunkTaskDrainPatch;
 import io.pzstorm.storm.patch.performance.PathfindNativeRemoveChunkPatch;
@@ -692,6 +693,7 @@ public class StormClassTransformers {
             registerTransformer(new DebugCommandsNativePatch());
             registerTransformer(new ZombiePopulationRendererNativePatch());
         }
+        registerTransformer(new PacketRateBypassPatch());
         registerTransformer(new GameServerStartPMChatPatch());
         if (StormEnv.isStormServer()) {
             registerTransformer(new ChatServerSendMessagePatch());
