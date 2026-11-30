@@ -508,6 +508,7 @@ public class StormClassTransformers {
         registerTransformer(new InventoryItemStoreByteDataPatch());
         registerTransformer(new KahluaTableRawgetPatch());
         registerTransformer(new AdvancedAnimatorMissingFolderPatch());
+        registerTransformer(new DesignationZoneAnimalGetAllDZonesPatch());
         if (StormEnv.isStormServer() || Boolean.getBoolean("storm.experimental.clientperf")) {
             registerTransformer(new AnimationPlayerRecorderIsActivePatch());
         }
@@ -795,7 +796,6 @@ public class StormClassTransformers {
             registerTransformer(new IsoCellProcessListsFastContainsPatch());
             registerTransformer(new ServerMapReleventNowFastContainsPatch());
             registerTransformer(new DesignationZoneAnimalFoodFastContainsPatch());
-            registerTransformer(new DesignationZoneAnimalGetAllDZonesPatch());
             registerTransformer(new IsoCellObjectDeletionAdditionPatch());
             registerTransformer(new IsoAnimalReattachBackToMomCellAnimalsMemoPatch());
             registerTransformer(new IsoGameCharacterUpdateEmitterServerSkipPatch());

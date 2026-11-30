@@ -185,6 +185,53 @@ class DesignationZoneAnimalConnectedZonesParityTest implements UnitTest {
     }
 
     @Test
+    void fullSizeMatchesVanillaForEveryZoneAndOnRepeat() throws Exception {
+        Random rng = new Random(20261130L);
+        for (int layout = 0; layout < 60; layout++) {
+            clearZones();
+            int count = 1 + rng.nextInt(40);
+            for (int i = 0; i < count; i++) {
+                zone(
+                        rng.nextInt(60) - 30,
+                        rng.nextInt(60) - 30,
+                        rng.nextInt(2),
+                        1 + rng.nextInt(8),
+                        1 + rng.nextInt(8));
+            }
+            for (int pass = 0; pass < 2; pass++) {
+                for (DesignationZoneAnimal z : DesignationZoneAnimal.designationAnimalZoneList) {
+                    assertEquals(
+                            z.getFullZoneSize(),
+                            DesignationZoneAnimalConnectedZones.getFullZoneSize(z));
+                }
+            }
+        }
+        assertFalse(DesignationZoneAnimalConnectedZones.isBroken());
+    }
+
+    @Test
+    void fullSizeFollowsGeometryAndListChanges() throws Exception {
+        DesignationZoneAnimal a = zone(0, 0, 0, 4, 4);
+        DesignationZoneAnimal b = zone(4, 0, 0, 4, 4);
+        assertEquals(32, DesignationZoneAnimalConnectedZones.getFullZoneSize(a));
+
+        b.h = 6;
+        assertEquals(40, a.getFullZoneSize());
+        assertEquals(40, DesignationZoneAnimalConnectedZones.getFullZoneSize(a));
+
+        DesignationZoneAnimal c = zone(8, 0, 0, 2, 2);
+        assertEquals(44, DesignationZoneAnimalConnectedZones.getFullZoneSize(a));
+
+        DesignationZoneAnimal.designationAnimalZoneList.remove(b);
+        assertEquals(16, DesignationZoneAnimalConnectedZones.getFullZoneSize(a));
+        assertEquals(4, DesignationZoneAnimalConnectedZones.getFullZoneSize(c));
+        assertEquals(
+                0,
+                DesignationZoneAnimalConnectedZones.getFullZoneSize(b),
+                "a zone outside the list goes to vanilla");
+    }
+
+    @Test
     void longChainMatchesVanillaAndVisitsEveryLink() throws Exception {
         DesignationZoneAnimal first = zone(0, 0, 0, 1, 1);
         for (int i = 1; i < 300; i++) {

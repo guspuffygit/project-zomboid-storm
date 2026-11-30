@@ -40,6 +40,13 @@ import zombie.iso.areas.DesignationZoneAnimal;
  * order, so an overlapping tile resolves to the same first-in-list zone. {@code
  * DesignationZoneAnimal.getZone} itself stays vanilla for its per-animal and per-object callers.
  *
+ * <p>{@link #getFullZoneSize} keeps each zone's connected area on the same snapshot. When a pen
+ * streams in, {@code DesignationZone.update} replays every missed hour for every animal in it, and
+ * each {@code AnimalData.hourGrow} asks for that area once, or twice for a feathered animal.
+ * Vanilla floods the whole pen for each ask, so a large pen after a few days away blocks the main
+ * thread for seconds. The cached area lives and dies with the snapshot, so any change to the zone
+ * list or a zone's geometry drops it.
+ *
  * <p>Fail-soft: any throw latches {@link #broken} and every later call falls through to the vanilla
  * body. A partially-filled {@code currentList} is safe to hand to vanilla because its own {@code
  * contains} guards skip what is already there.
@@ -83,6 +90,48 @@ public final class DesignationZoneAnimalConnectedZones {
                     t);
             return null;
         }
+    }
+
+    /**
+     * Entry point for the {@code getFullZoneSize} advice. Returns the connected area, or {@code 0}
+     * to let the vanilla body run. A zone outside the live list is left to vanilla because the
+     * snapshot does not track its geometry.
+     */
+    public static int getFullZoneSize(DesignationZoneAnimal zone) {
+        if (broken) {
+            return 0;
+        }
+        try {
+            ZoneIndex zones = currentIndex();
+            Integer position = zones.positions.get(zone);
+            if (position == null) {
+                return 0;
+            }
+            int size = zones.fullSizes[position];
+            if (size == 0) {
+                size = connectedArea(zones, zone);
+                zones.fullSizes[position] = size;
+            }
+            return size;
+        } catch (Throwable t) {
+            broken = true;
+            LOGGER.error(
+                    "Storm: DesignationZoneAnimal.getFullZoneSize fast path failed; reverting to"
+                            + " vanilla",
+                    t);
+            return 0;
+        }
+    }
+
+    private static int connectedArea(ZoneIndex zones, DesignationZoneAnimal start) {
+        ArrayList<DesignationZoneAnimal> connected = new ArrayList<>();
+        flood(zones, connected, new HashSet<>(), start, null);
+        int area = 0;
+        for (int i = 0; i < connected.size(); i++) {
+            DesignationZoneAnimal zone = connected.get(i);
+            area += zone.w * zone.h;
+        }
+        return area;
     }
 
     /**
@@ -154,8 +203,9 @@ public final class DesignationZoneAnimalConnectedZones {
     }
 
     /**
-     * Immutable snapshot of the zone list: the zones and their geometry as captured, plus zones
-     * grouped by every 32×32 tile bucket they overlap, each bucket in list order.
+     * Snapshot of the zone list: the zones and their geometry as captured, plus zones grouped by
+     * every 32×32 tile bucket they overlap, each bucket in list order. {@code fullSizes} fills in
+     * on demand, with {@code 0} for an area not worked out yet.
      */
     private static final class ZoneIndex {
 
@@ -165,11 +215,16 @@ public final class DesignationZoneAnimalConnectedZones {
         private final DesignationZoneAnimal[] zones;
         private final int[] geometry;
         private final HashMap<Long, DesignationZoneAnimal[]> buckets;
+        private final HashMap<DesignationZoneAnimal, Integer> positions;
+        private final int[] fullSizes;
 
         private ZoneIndex(
                 DesignationZoneAnimal[] zones,
                 int[] geometry,
-                HashMap<Long, DesignationZoneAnimal[]> buckets) {
+                HashMap<Long, DesignationZoneAnimal[]> buckets,
+                HashMap<DesignationZoneAnimal, Integer> positions) {
+            this.positions = positions;
+            this.fullSizes = new int[zones.length];
             this.zones = zones;
             this.geometry = geometry;
             this.buckets = buckets;
@@ -180,9 +235,11 @@ public final class DesignationZoneAnimalConnectedZones {
             DesignationZoneAnimal[] zones = new DesignationZoneAnimal[n];
             int[] geometry = new int[n * 5];
             HashMap<Long, ArrayList<DesignationZoneAnimal>> grouped = new HashMap<>();
+            HashMap<DesignationZoneAnimal, Integer> positions = new HashMap<>(n * 2);
             for (int i = 0; i < n; i++) {
                 DesignationZoneAnimal zone = live.get(i);
                 zones[i] = zone;
+                positions.put(zone, i);
                 int g = i * 5;
                 geometry[g] = zone.x;
                 geometry[g + 1] = zone.y;
@@ -205,7 +262,7 @@ public final class DesignationZoneAnimalConnectedZones {
             }
             HashMap<Long, DesignationZoneAnimal[]> buckets = new HashMap<>(grouped.size() * 2);
             grouped.forEach((k, v) -> buckets.put(k, v.toArray(new DesignationZoneAnimal[0])));
-            return new ZoneIndex(zones, geometry, buckets);
+            return new ZoneIndex(zones, geometry, buckets, positions);
         }
 
         boolean matches(ArrayList<DesignationZoneAnimal> live) {

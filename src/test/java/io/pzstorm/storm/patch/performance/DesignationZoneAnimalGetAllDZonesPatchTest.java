@@ -8,6 +8,7 @@ import io.pzstorm.storm.UnitTest;
 import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import net.bytebuddy.jar.asm.ClassReader;
 import net.bytebuddy.jar.asm.ClassVisitor;
 import net.bytebuddy.jar.asm.MethodVisitor;
@@ -16,8 +17,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Weave-verifies {@link DesignationZoneAnimalGetAllDZonesPatch} against the real game class bytes:
- * exactly the static three-arg {@code getAllDZones} gains a call into {@link
- * DesignationZoneAnimalConnectedZones}, and no other method in the class is touched.
+ * exactly the static three-arg {@code getAllDZones} and {@code getFullZoneSize} gain a call into
+ * {@link DesignationZoneAnimalConnectedZones}, and no other method in the class is touched.
  */
 class DesignationZoneAnimalGetAllDZonesPatchTest implements UnitTest {
 
@@ -25,7 +26,7 @@ class DesignationZoneAnimalGetAllDZonesPatchTest implements UnitTest {
             "io/pzstorm/storm/patch/performance/DesignationZoneAnimalConnectedZones";
 
     @Test
-    void weavesOnlyGetAllDZones() throws Exception {
+    void weavesOnlyTheTwoTargets() throws Exception {
         byte[] raw = readClass("zombie/iso/areas/DesignationZoneAnimal");
         byte[] transformed = new DesignationZoneAnimalGetAllDZonesPatch().transform(raw);
         assertNotNull(transformed);
@@ -34,17 +35,21 @@ class DesignationZoneAnimalGetAllDZonesPatchTest implements UnitTest {
             assertEquals(0, entry.getValue(), "vanilla method " + entry.getKey());
         }
 
+        Set<String> expected =
+                Set.of(
+                        "getAllDZones(Ljava/util/ArrayList;Lzombie/iso/areas/DesignationZoneAnimal;"
+                                + "Lzombie/iso/areas/DesignationZoneAnimal;)Ljava/util/ArrayList;",
+                        "getFullZoneSize()I");
+
         Map<String, Integer> after = logicCallsPerMethod(transformed);
-        String target =
-                "getAllDZones(Ljava/util/ArrayList;Lzombie/iso/areas/DesignationZoneAnimal;"
-                        + "Lzombie/iso/areas/DesignationZoneAnimal;)Ljava/util/ArrayList;";
-        assertTrue(after.containsKey(target), "target method must exist: " + target);
+        for (String target : expected) {
+            assertTrue(after.containsKey(target), "target method must exist: " + target);
+        }
         for (Map.Entry<String, Integer> entry : after.entrySet()) {
-            if (entry.getKey().equals(target)) {
-                assertEquals(1, entry.getValue(), "getAllDZones should call the logic class once");
-            } else {
-                assertEquals(0, entry.getValue(), "advice must not leak into " + entry.getKey());
-            }
+            assertEquals(
+                    expected.contains(entry.getKey()) ? 1 : 0,
+                    entry.getValue(),
+                    "logic calls in " + entry.getKey());
         }
     }
 
@@ -71,8 +76,7 @@ class DesignationZoneAnimalGetAllDZonesPatchTest implements UnitTest {
                                             String mdesc,
                                             boolean isInterface) {
                                         if (opcode == Opcodes.INVOKESTATIC
-                                                && LOGIC_OWNER.equals(owner)
-                                                && "getAllDZones".equals(mname)) {
+                                                && LOGIC_OWNER.equals(owner)) {
                                             counts.merge(key, 1, Integer::sum);
                                         }
                                     }
