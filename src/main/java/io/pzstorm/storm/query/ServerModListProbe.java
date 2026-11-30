@@ -20,7 +20,6 @@ import zombie.core.network.ByteBufferWriter;
 import zombie.core.raknet.RakNetPeerInterface;
 import zombie.core.raknet.UdpConnection;
 import zombie.core.raknet.UdpEngine;
-import zombie.core.random.RandStandard;
 import zombie.core.znet.SteamUtils;
 import zombie.network.GameClient;
 import zombie.network.PacketTypes;
@@ -210,7 +209,6 @@ public final class ServerModListProbe {
         if (!SteamUtils.isSteamModeEnabled()) {
             return false;
         }
-        RandStandard.INSTANCE.init();
 
         // RakNet's state-change callback fires Lua events when it runs on the thread that called
         // init(). There is no Lua VM here, so init() runs on a throwaway thread that no callback
@@ -231,8 +229,7 @@ public final class ServerModListProbe {
 
         // LoginPacket.write reads the version off Core; failing here beats failing while the
         // connection's write lock is held.
-        System.err.println(
-                "probing as game version " + Core.getInstance().getGameAndBuildVersion());
+        System.err.println("probing as game version " + Core.getInstance().getVersionNumber());
         return true;
     }
 

@@ -11,6 +11,7 @@ import net.bytebuddy.dynamic.ClassFileLocator;
 import net.bytebuddy.dynamic.DynamicType;
 import net.bytebuddy.matcher.ElementMatchers;
 import net.bytebuddy.pool.TypePool;
+import se.krka.kahlua.vm.ChunkOrigin;
 import se.krka.kahlua.vm.LuaClosure;
 import zombie.Lua.Event;
 
@@ -59,11 +60,13 @@ public class LuaEventManagerPatch extends StormClassTransformer {
             if (item instanceof LuaClosure c) {
                 if (c.prototype == null) {
                     LOGGER.error("CRITICAL: LuaClosure prototype is NULL, {}, {}", c.debugName, c);
-                } else if (c.prototype.filename == null) {
+                } else if (c.prototype.origin.filename() == null) {
                     LOGGER.error(
                             "CRITICAL: LuaClosure filename is NULL. Function Name: {}",
                             c.prototype.name);
-                    c.prototype.filename = "%s.lua".formatted(c.prototype.name);
+                    String filename = "%s.lua".formatted(c.prototype.name);
+                    c.prototype.origin =
+                            new ChunkOrigin(filename, filename, c.prototype.origin.modId());
                 }
             }
             return item;

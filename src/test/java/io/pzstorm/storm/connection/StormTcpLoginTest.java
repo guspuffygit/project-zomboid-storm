@@ -10,10 +10,8 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import zombie.core.raknet.UdpConnection;
-import zombie.core.random.RandStandard;
 import zombie.network.PacketTypes;
 import zombie.network.packets.RequestDataPacket;
 
@@ -21,15 +19,6 @@ class StormTcpLoginTest implements UnitTest {
 
     private static final byte DETAILS_ID =
             (byte) RequestDataPacket.RequestID.ConnectionDetails.ordinal();
-
-    /**
-     * {@code UdpConnection} class-initializes {@code PacketType}, whose anti-cheat settings draw
-     * from the game RNG.
-     */
-    @BeforeAll
-    static void seedGameRng() {
-        RandStandard.INSTANCE.init();
-    }
 
     @AfterEach
     void tearDown() {

@@ -92,7 +92,7 @@ public class GamePortPlayerProfileEndpoints {
             try (PreparedStatement pstmt =
                     ServerPlayerDB.getInstance().conn.prepareStatement(sql)) {
                 pstmt.setString(1, bySteamId ? connection.getIDStr() : connection.getUserName());
-                pstmt.setString(2, Core.gameSaveWorld);
+                pstmt.setString(2, Core.gameSaveWorld());
                 pstmt.setInt(3, index);
                 ResultSet rs = pstmt.executeQuery();
                 if (!rs.next()) {

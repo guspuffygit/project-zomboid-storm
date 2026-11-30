@@ -497,14 +497,15 @@ public final class ChunkStreamMetrics {
             Counter.builder()
                     .name("storm_chunk_stream_not_required_total")
                     .help(
-                            "NotRequiredInZip replies, by the sameOnServer flag the client"
-                                    + " receives. true = the client's CRC matched, it already has a good"
-                                    + " copy and no payload was needed — this is the bandwidth"
-                                    + " optimisation working. false = the server is telling the client"
-                                    + " to stop waiting without sending anything, which happens on a"
-                                    + " serialize exception, a duplicate request, or a send error."
-                                    + " A rising false rate means clients are being left with holes.")
-                    .labelNames("same_on_server")
+                            "NotRequiredInZip replies, by the result the client receives."
+                                    + " SameOnServer = the client's CRC matched (or the chunk is outside"
+                                    + " the map), so no payload was needed. This is the bandwidth"
+                                    + " optimisation working. The other results tell the client to stop"
+                                    + " waiting without sending anything. None = a duplicate request,"
+                                    + " Corrupt = the chunk is corrupt on the server, SendError = the"
+                                    + " chunk failed to serialize or send. A rising Corrupt or SendError"
+                                    + " rate means clients are being left with holes.")
+                    .labelNames("result")
                     .register(StormPrometheus.registry());
 
     private static final Counter DUPLICATE_REQUESTS =
@@ -520,9 +521,7 @@ public final class ChunkStreamMetrics {
                                     + " is the best server-side proxy for client-perceived stall, and"
                                     + " it needs no client instrumentation to read. Each cancellation"
                                     + " also increments"
-                                    + " storm_chunk_stream_not_required_total{same_on_server=\"false\"},"
-                                    + " so subtracting this from that counter leaves the"
-                                    + " serialization failures.")
+                                    + " storm_chunk_stream_not_required_total{result=\"None\"}.")
                     .register(StormPrometheus.registry());
 
     private static final Histogram DEDUPE_DURATION =
@@ -1131,12 +1130,12 @@ public final class ChunkStreamMetrics {
         }
     }
 
-    public static void recordNotRequired(boolean sameOnServer) {
+    public static void recordNotRequired(String result) {
         if (failed) {
             return;
         }
         try {
-            NOT_REQUIRED.labelValues(sameOnServer ? "true" : "false").inc();
+            NOT_REQUIRED.labelValues(result).inc();
         } catch (Throwable t) {
             disable(t);
         }

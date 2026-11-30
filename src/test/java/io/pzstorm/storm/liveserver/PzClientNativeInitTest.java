@@ -98,8 +98,8 @@ class PzClientNativeInitTest implements IntegrationTest {
 
     @Test
     @Order(7)
-    void canInitRandStandard() {
-        Assertions.assertDoesNotThrow(() -> zombie.core.random.RandStandard.INSTANCE.init());
+    void canDrawFromRandStandard() {
+        Assertions.assertDoesNotThrow(() -> zombie.core.random.RandStandard.INSTANCE.Next(100));
     }
 
     @Test

@@ -10,14 +10,14 @@ import net.bytebuddy.pool.TypePool;
 
 /**
  * Server only. Entry advice on {@code PlayerHitPlayerPacket.process} that hands the rolled hits to
- * {@link PvpHitsAlwaysDamage}, which clears the failed-roll {@code isIgnoreDamage} flag while the
- * {@code Storm.PvpHitsAlwaysDamage} sandbox option is on.
+ * {@link PvpHitsAlwaysDamage}, which clears the failed-roll {@code isMiss} flag while the {@code
+ * Storm.PvpHitsAlwaysDamage} sandbox option is on.
  *
  * <p>Fail-soft: the advice suppresses its own errors, and the helper goes inert and logs when a
  * field is missing, so hits fall back to vanilla. Re-validate on game updates. The patch assumes
  * {@code HitCharacter.processClient} runs {@code preProcess} (which calls {@code Hit.roll}) before
  * {@code process}, that {@code PlayerHit.hits} holds the {@code Hit}s, and that {@code Hit.process}
- * still passes {@code hitData.isIgnoreDamage()} to {@code IsoGameCharacter.Hit}.
+ * still skips hits whose {@code hitData.isMiss()} is true.
  */
 public class PlayerHitPlayerPacketHitDamagePatch extends StormClassTransformer {
 
@@ -44,12 +44,12 @@ public class PlayerHitPlayerPacketHitDamagePatch extends StormClassTransformer {
         if (typePool.describe(HIT)
                         .resolve()
                         .getDeclaredFields()
-                        .filter(ElementMatchers.namedOneOf("isIgnoreDamage", "hitData"))
+                        .filter(ElementMatchers.namedOneOf("isMiss", "hitData"))
                         .size()
                 != 2) {
             throw new IllegalStateException(
-                    "PlayerHitPlayerPacketHitDamagePatch: Hit.isIgnoreDamage or Hit.hitData is"
-                            + " gone. Re-verify how failed hit rolls reach the damage call.");
+                    "PlayerHitPlayerPacketHitDamagePatch: Hit.isMiss or Hit.hitData is gone."
+                            + " Re-verify how failed hit rolls reach the damage call.");
         }
         return builder.visit(
                 Advice.to(typePool.describe(ADVICE).resolve(), locator)

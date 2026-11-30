@@ -28,7 +28,7 @@ class GameServerPlayerConnectionEventsPatchTest implements UnitTest {
 
     private static final String RECEIVE_CONNECT = "receivePlayerConnect";
     private static final String RECEIVE_CONNECT_DESC =
-            "(Lzombie/core/network/ByteBufferReader;Lzombie/network/IConnection;Ljava/lang/String;)V";
+            "(Lzombie/core/network/ByteBufferReader;Lzombie/network/IConnection;Ljava/lang/String;)Z";
     private static final String DISCONNECT_PLAYER = "disconnectPlayer";
     private static final String DISCONNECT_PLAYER_DESC =
             "(Lzombie/characters/IsoPlayer;Lzombie/network/IConnection;)V";

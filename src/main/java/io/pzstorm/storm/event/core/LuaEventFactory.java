@@ -34,17 +34,20 @@ public class LuaEventFactory {
     @Unmodifiable private static final Map<String, Class<? extends LuaEvent>> EVENT_CLASSES;
 
     /**
-     * Events whose Project Zomboid name itself ends in {@code Event}, so the suffix {@link
-     * #getEventName} strips is part of the real name rather than Storm's class-naming convention.
-     * Without an entry here the class registers under a name {@code LuaEventManager} never triggers
-     * and its handlers silently never fire.
+     * Events whose Project Zomboid name differs from the class name {@link #getEventName} strips
+     * the {@code Event} suffix from, either because the real name ends in {@code Event} or because
+     * Project Zomboid renamed the event and the class name stays as mod API. Without an entry here
+     * the class registers under a name {@code LuaEventManager} never triggers and its handlers
+     * silently never fire.
      */
     @Unmodifiable
     private static final Map<Class<? extends LuaEvent>, String> EXPLICIT_EVENT_NAMES =
             Map.of(
                     OnThunderEvent.class, "OnThunderEvent",
                     OnTriggerNPCEvent.class, "OnTriggerNPCEvent",
-                    OnMultiTriggerNPCEvent.class, "OnMultiTriggerNPCEvent");
+                    OnMultiTriggerNPCEvent.class, "OnMultiTriggerNPCEvent",
+                    OnDoTileBuilding2Event.class, "OnDoTileBuilding_Keyboard",
+                    OnDoTileBuilding3Event.class, "OnDoTileBuilding_Joypad");
 
     static {
         Map<Class<? extends LuaEvent>, CachedConstructor[]> eventConstructors = new HashMap<>();

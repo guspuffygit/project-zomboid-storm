@@ -18,7 +18,6 @@ import zombie.core.network.ByteBufferWriter;
 import zombie.core.raknet.RakNetPeerInterface;
 import zombie.core.raknet.UdpConnection;
 import zombie.core.raknet.UdpEngine;
-import zombie.core.random.RandStandard;
 import zombie.core.znet.SteamUtils;
 import zombie.network.GameClient;
 import zombie.network.PacketTypes;
@@ -82,7 +81,6 @@ public final class LiveServerClient implements AutoCloseable {
         }
         System.clearProperty("zomboid.steam");
         SteamUtils.init();
-        RandStandard.INSTANCE.init();
         RakNetPeerInterface.init();
         nativesInitialized = true;
     }
@@ -324,7 +322,7 @@ public final class LiveServerClient implements AutoCloseable {
         PacketTypes.PacketType.Login.doPacket(b);
         b.putUTF(username);
         b.putUTF(password);
-        b.putUTF(Core.getInstance().getGameAndBuildVersion());
+        b.putUTF(Core.getInstance().getVersionNumber());
         b.putInt(authType);
         PacketTypes.PacketType.Login.send(connection);
     }
@@ -347,7 +345,6 @@ public final class LiveServerClient implements AutoCloseable {
         PacketTypes.PacketType.PlayerConnect.doPacket(b);
         b.putByte(0);
         b.putByte(13);
-        b.putByte(0);
         PacketTypes.PacketType.PlayerConnect.send(connection);
     }
 

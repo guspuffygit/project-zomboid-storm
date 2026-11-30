@@ -20,11 +20,9 @@ import net.bytebuddy.jar.asm.ClassWriter;
 import net.bytebuddy.jar.asm.MethodVisitor;
 import net.bytebuddy.jar.asm.Opcodes;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import zombie.core.ImportantArea;
-import zombie.core.random.RandStandard;
 import zombie.network.GameServer;
 
 /**
@@ -50,12 +48,6 @@ class ImportantAreasCapPatchTest implements UnitTest {
     private static final int TRIALS = 40;
 
     private boolean savedServerFlag;
-
-    /** Vanilla's eviction goes through {@code Rand.Next}, which needs the engine RNG seeded. */
-    @BeforeAll
-    static void seedEngineRandom() {
-        RandStandard.INSTANCE.init();
-    }
 
     /**
      * ⛔ {@code GameServer.server} is process-wide; see {@code

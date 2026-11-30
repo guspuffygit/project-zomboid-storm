@@ -26,8 +26,8 @@ import net.bytebuddy.pool.TypePool;
  *       the chunks or the worker has to go find them.
  *   <li>{@code compressChunk} — the one place both the uncompressed and compressed sizes are
  *       available, and a 1:1 proxy for chunks actually sent.
- *   <li>{@code sendNotRequired} — requests answered with no payload, split by whether that was the
- *       CRC optimisation or an abandonment.
+ *   <li>{@code sendNotRequired} — requests answered with no payload, split by the result the client
+ *       receives.
  * </ul>
  *
  * <p>All three run off the main thread. They only read the request object they were handed and

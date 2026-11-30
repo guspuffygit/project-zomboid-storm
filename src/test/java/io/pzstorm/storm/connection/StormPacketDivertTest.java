@@ -9,11 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.pzstorm.storm.UnitTest;
 import java.nio.ByteBuffer;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import zombie.core.network.ByteBufferWriter;
 import zombie.core.raknet.UdpConnection;
-import zombie.core.random.RandStandard;
 import zombie.network.PacketTypes;
 
 /**
@@ -25,15 +23,6 @@ import zombie.network.PacketTypes;
 class StormPacketDivertTest implements UnitTest {
 
     private static final long GUID = 4242L;
-
-    /**
-     * {@code UdpConnection} class-initializes {@code PacketType}, whose anti-cheat settings draw
-     * from the game RNG.
-     */
-    @BeforeAll
-    static void seedGameRng() {
-        RandStandard.INSTANCE.init();
-    }
 
     @AfterEach
     void tearDown() {

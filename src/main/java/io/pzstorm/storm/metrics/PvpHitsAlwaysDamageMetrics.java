@@ -11,9 +11,8 @@ public final class PvpHitsAlwaysDamageMetrics {
             CounterWithCallback.builder()
                     .name("storm_pvp_hits_damage_restored_total")
                     .help(
-                            "Player-on-player hits that arrived flagged as zero-damage (the"
-                                    + " shooter's failed hit-chance roll) and that the server"
-                                    + " applied with full damage.")
+                            "Player-on-player hits that the server rolled as a miss and then"
+                                    + " applied.")
                     .callback(
                             callback -> callback.call((double) PvpHitsAlwaysDamage.restored.sum()))
                     .register(StormPrometheus.registry());
