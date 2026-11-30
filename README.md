@@ -17,7 +17,7 @@ See [Installation](docs/installation.md) for dedicated-server setup (Workshop or
 Storm rewrites a chunk of the dedicated server's bytecode at load time to:
 
 - **Patch vanilla bugs** that affect multiplayer (cross-player action cancels, zombie ID collisions, whisper case-sensitivity, …)
-- **Lift hardcoded server limits** (configurable tick rate, parallel LOS pipeline, packet rate limit removed, raised zombie cull cap)
+- **Lift hardcoded server limits** (configurable tick rate, parallel LOS pipeline, raised zombie cull cap)
 - **Surface event hooks to Java mods** (packet receipt, chat, ~190 Lua event bridges)
 - **Extend the mod loader** with annotation-driven HTTP endpoints, server commands, and event handlers
 - **Move the multiplayer join off UDP** for Storm clients — login, queue, checksum, bulk payloads and the initial chunk download run over TCP on the game port ([details](docs/game-port-tcp-loading.md))

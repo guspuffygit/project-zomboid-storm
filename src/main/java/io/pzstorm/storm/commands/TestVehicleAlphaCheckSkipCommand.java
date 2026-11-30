@@ -1,15 +1,10 @@
 package io.pzstorm.storm.commands;
 
-import io.pzstorm.storm.metrics.VehicleSoundRelevanceMetrics;
 import io.pzstorm.storm.vehicles.StormVehicleAlphaCheckSkip;
-import io.pzstorm.storm.vehicles.StormVehicleSoundRelevance;
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.sql.SQLException;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import zombie.characters.Capability;
 import zombie.characters.IsoPlayer;
 import zombie.characters.Role;
@@ -26,49 +21,45 @@ import zombie.network.GameServer;
 import zombie.network.ServerMap;
 import zombie.scripting.ScriptManager;
 import zombie.scripting.objects.VehicleScript;
-import zombie.vehicleNetworkSound.server.Manager;
 import zombie.vehicles.BaseVehicle;
 import zombie.vehicles.VehiclePart;
 import zombie.vehicles.VehiclesDB2;
 
 /**
- * Test-only fixture + parity probe for {@link StormVehicleSoundRelevance} and {@link
- * StormVehicleAlphaCheckSkip}. Console commands run on the server main thread, the only thread that
- * may touch the relevance snapshot.
+ * Test-only fixture + probe for {@link StormVehicleAlphaCheckSkip}. Console commands run on the
+ * server main thread.
  *
  * <p>Subcommands (all answer with a single {@code RESULT ...} line):
  *
  * <pre>
- *   stormtestvehiclesound spawn &lt;username&gt;
+ *   stormtestvehicle spawn &lt;username&gt;
  *       spawns a Base.CarNormal at the player's square (vanilla addvehicle semantics)
- *   stormtestvehiclesound engine on|off
+ *   stormtestvehicle engine on|off
  *       engineDoRunning() / engineDoIdle() on every loaded vehicle
- *   stormtestvehiclesound sound on|off
- *   stormtestvehiclesound alpha on|off
- *       kill switches (same setters the sandbox applier uses)
- *   stormtestvehiclesound lights on|off
+ *   stormtestvehicle alpha on|off
+ *       kill switch (same setter the sandbox applier uses)
+ *   stormtestvehicle lights on|off
  *       setHeadlightsOn + refresh every light part's active flag on every loaded vehicle
- *   stormtestvehiclesound bench [reps]
+ *   stormtestvehicle bench [reps]
  *       main-thread timing of drainBatteryUpdateHack / breakingObjects per vehicle-call
- *   stormtestvehiclesound check
- *       for every (connection, vehicle) pair compares vanilla Connection.isRelevant with the
- *       snapshot answer from StormVehicleSoundRelevance.fill, and probes one vehicle's
- *       couldSeeIntersectedSquare(0) to see whether the alpha-check skip fired
+ *   stormtestvehicle check
+ *       probes one vehicle's couldSeeIntersectedSquare(0) to see whether the alpha-check skip
+ *       fired
  * </pre>
  */
-@CommandName(name = "stormtestvehiclesound")
+@CommandName(name = "stormtestvehicle")
 @CommandHelp(
         helpText =
-                "Vehicle-sound relevance / alpha-check parity probe: stormtestvehiclesound"
-                        + " spawn|engine|lights|sound|alpha|check|bench",
+                "Vehicle alpha-check skip probe: stormtestvehicle"
+                        + " spawn|engine|lights|alpha|check|bench",
         shouldTranslated = false)
 @RequiredCapability(requiredCapability = Capability.DebugConsole)
-public class TestVehicleSoundRelevanceCommand extends CommandBase {
+public class TestVehicleAlphaCheckSkipCommand extends CommandBase {
 
     private static final String SCRIPT = "Base.CarNormal";
     private static final int SEARCH_RADIUS = 40;
 
-    public TestVehicleSoundRelevanceCommand(
+    public TestVehicleAlphaCheckSkipCommand(
             String username, Role userRole, String command, UdpConnection connection) {
         super(username, userRole, command, connection);
     }
@@ -82,7 +73,7 @@ public class TestVehicleSoundRelevanceCommand extends CommandBase {
     protected String Command() {
         String sub = getCommandArg(0);
         if (sub == null) {
-            return "RESULT ERROR usage: stormtestvehiclesound spawn|engine|lights|sound|alpha|check|bench";
+            return "RESULT ERROR usage: stormtestvehicle spawn|engine|lights|alpha|check|bench";
         }
         try {
             switch (sub) {
@@ -90,9 +81,6 @@ public class TestVehicleSoundRelevanceCommand extends CommandBase {
                     return spawn(getCommandArg(1));
                 case "engine":
                     return engine("on".equals(getCommandArg(1)));
-                case "sound":
-                    StormVehicleSoundRelevance.setEnabled("on".equals(getCommandArg(1)));
-                    return "RESULT SOUND enabled=" + StormVehicleSoundRelevance.isEnabled();
                 case "alpha":
                     StormVehicleAlphaCheckSkip.setEnabled("on".equals(getCommandArg(1)));
                     return "RESULT ALPHA enabled=" + StormVehicleAlphaCheckSkip.isEnabled();
@@ -341,57 +329,7 @@ public class TestVehicleSoundRelevanceCommand extends CommandBase {
     }
 
     private static String check() throws Exception {
-        Class<?> connectionClass = Class.forName("zombie.vehicleNetworkSound.server.Connection");
-        Method isRelevant = connectionClass.getDeclaredMethod("isRelevant", BaseVehicle.class);
-        isRelevant.setAccessible(true);
-        Field connectionsField = Manager.class.getDeclaredField("connections");
-        connectionsField.setAccessible(true);
-        Object[] connections = (Object[]) connectionsField.get(Manager.getInstance());
-
         List<BaseVehicle> vehicles = new ArrayList<>(IsoWorld.instance.currentCell.getVehicles());
-        int noisy = 0;
-        for (BaseVehicle v : vehicles) {
-            if (v.vehicleId != -1 && StormVehicleSoundRelevance.radiusFor(v) > 0.0F) {
-                noisy++;
-            }
-        }
-
-        int checked = 0;
-        int nullConnections = 0;
-        int pairs = 0;
-        int mismatches = 0;
-        int relevantPairs = 0;
-        int fastFilled = 0;
-        long failuresBefore = VehicleSoundRelevanceMetrics.failures();
-        StormVehicleSoundRelevance.beginTick();
-        try {
-            for (UdpConnection udp : GameServer.udpEngine.connections) {
-                Object connection = connections[udp.getIndex()];
-                if (connection == null) {
-                    nullConnections++;
-                    continue;
-                }
-                checked++;
-                Set<BaseVehicle> truth = new HashSet<>();
-                for (BaseVehicle v : vehicles) {
-                    pairs++;
-                    if (v.vehicleId != -1 && (Boolean) isRelevant.invoke(connection, v)) {
-                        truth.add(v);
-                    }
-                }
-                relevantPairs += truth.size();
-                Set<BaseVehicle> storm = new HashSet<>();
-                if (StormVehicleSoundRelevance.fill(connection, storm)) {
-                    fastFilled++;
-                    if (!storm.equals(truth)) {
-                        mismatches++;
-                    }
-                }
-            }
-        } finally {
-            StormVehicleSoundRelevance.endTick();
-        }
-
         long alphaSkipped = -1;
         String alphaResult = "none";
         if (!vehicles.isEmpty()) {
@@ -403,34 +341,8 @@ public class TestVehicleSoundRelevanceCommand extends CommandBase {
             alphaSkipped = StormVehicleAlphaCheckSkip.skips - skipsBefore;
         }
 
-        return "RESULT CHECK connections="
-                + GameServer.udpEngine.connections.size()
-                + " checked="
-                + checked
-                + " nullConnections="
-                + nullConnections
-                + " vehicles="
+        return "RESULT CHECK vehicles="
                 + vehicles.size()
-                + " noisy="
-                + noisy
-                + " pairs="
-                + pairs
-                + " mismatches="
-                + mismatches
-                + " relevantPairs="
-                + relevantPairs
-                + " fastFilled="
-                + fastFilled
-                + " fastTotal="
-                + VehicleSoundRelevanceMetrics.connectionsFast
-                + " vanillaTotal="
-                + VehicleSoundRelevanceMetrics.connectionsVanilla
-                + " newFailures="
-                + (VehicleSoundRelevanceMetrics.failures() - failuresBefore)
-                + " soundEnabled="
-                + StormVehicleSoundRelevance.isEnabled()
-                + " soundFailed="
-                + StormVehicleSoundRelevance.isFailed()
                 + " alphaEnabled="
                 + StormVehicleAlphaCheckSkip.isEnabled()
                 + " alphaSkipped="
