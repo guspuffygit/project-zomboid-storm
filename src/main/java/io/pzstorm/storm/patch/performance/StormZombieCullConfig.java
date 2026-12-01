@@ -9,7 +9,7 @@ import zombie.SandboxOptions;
  *
  * <p>Vanilla owns the cull decision: the budget is the per-connection surplus of the zombie list
  * streamed to each client, the option range is {@code 0..5000} with {@code 0} meaning "never cull".
- * This class reports the live value to the Prometheus gauge and startup analytics.
+ * This class reports the live value to the Prometheus gauge.
  */
 public final class StormZombieCullConfig {
 

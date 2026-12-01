@@ -30,8 +30,6 @@ find tip: use -name '*.java' for basename, -path '*/storm/*' for directory — d
 
 Versions and Steam Workshop IDs come from gradle.properties. Maven coordinates: com.sentientsimulations:project-zomboid-storm:<pzVersion>_<stormVersion>.
 
-To disable metadata analytics, add -DDISABLE_ANALYTICS=true.
-
 ## Reference
 
 - Architecture (bootstrap chain, event system, mod loading, mod entry point): docs/mod-author-guide.md

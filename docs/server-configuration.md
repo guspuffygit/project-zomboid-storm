@@ -18,7 +18,6 @@ script). All flags are opt-in unless noted.
 |------|---------|
 | `-Dstorm.server=true` | **Required.** Tells the bootstrap agent it is running on the dedicated-server JVM so it targets `GameServer`. Storm is a server-only framework — this is always set. |
 | `-DstormType=local` | Load Storm from `~/Zomboid/Workshop/storm` instead of the Steam workshop path. Local development only. |
-| `-DDISABLE_ANALYTICS=true` | Opt out of Storm's startup analytics: a one-time snapshot posted to the Storm developers on `OnServerStarted` (Storm/PZ version, server `PublicName`, OS/CPU/RAM, Storm settings, and the `Mods` / `WorkshopItems` lines). **On by default**; the startup log states `Storm startup analytics: enabled …` or `… disabled via -DDISABLE_ANALYTICS` either way. See [Startup analytics & privacy notice](#startup-analytics--privacy-notice). |
 | `-DLOG_LEVEL=DEBUG` | Storm log verbosity (`TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`). Default `INFO`. |
 | `-Dstorm.http.port=<port>` | Start Storm's HTTP server on `<port>`. Required for inspection endpoints and developer hot-reload. Conventionally `41798` on the dedicated server. |
 | `-Dstorm.http.host=<address>` | Address Storm's HTTP server binds to. Defaults to `127.0.0.1`, so only the local machine can reach it. Set `0.0.0.0` to expose it, and only behind a firewall, because `/eval` and `/reload` run code with no auth. |
@@ -44,7 +43,7 @@ script). All flags are opt-in unless noted.
 | `-Dstorm.raknet.connectionCap=<n>` | Absolute RakNet incoming-connection cap, bypassing the headroom calculation. Still floored at the vanilla value and clamped to the same ceiling as above. Use only to pin an exact value; prefer `connectionHeadroom`. |
 | `-Dstorm.steam.advertisePipelinePlayers=<bool>` | Default `true` — **on by default**. Makes the Steam-advertised player count (in-game server browser, A2S, BattleMetrics) cover everyone the server is holding: spawned players, every pre-spawn login-pipeline connection (downloading the world, character creation), and players waiting in the login queue (no player id yet — advertised under synthetic ids above the real-id range), clamped at `MaxPlayers` (the vanilla browser silently delists servers advertising above their max). Without it a busy server shows e.g. `85/100` while correctly refusing joiners at `103 >= 100`, or `85/100` while 15 people sit in the login queue — queue admission is serialized, so queues form even below capacity. While active, Storm's per-tick reconciler is the Steam user list's single writer (vanilla's spawn/disconnect/role-toggle `AddPlayer`/`RemovePlayer` calls are suppressed); on any native failure it reverts to vanilla registration for the rest of the run. Steam mode only — non-Steam servers already report the pipeline-inclusive `getPlayerCount()` to the public list. Set `false` to restore vanilla spawned-only advertising (rollback lever; also flippable live via `SteamPlayerListReconciler.setEnabled(false)`). Boot verification: `Storm: Steam advertised player count now covers the login pipeline ...` in the server log. Gauge: `storm_steam_advertised_players`. |
 
-## Startup analytics & privacy notice
+## Privacy notice
 
 Every Storm JVM logs the Terms of Use & Privacy Policy at boot, right after the
 `Storm version:` line, prefixed with *"By running Storm you agree to the Storm
@@ -53,14 +52,6 @@ Terms of Use & Privacy Policy (version …)"*. The text is the same
 by `processResources`; `StormPrivacyNotice` logs it) — the launcher records a
 player's acceptance in a dialog, but a dedicated-server operator never sees
 that dialog, so the log is the operator's notice.
-
-Dedicated servers additionally post a **one-time startup snapshot** to the Storm
-developers via `StormStartupAnalytics` (server-only — client JVMs never post):
-Storm/PZ version, the server's `PublicName`, OS/CPU/RAM/JVM, Storm tuning
-values, and the `Mods` / `WorkshopItems` lines from the server `.ini`. No IP
-address or player data is collected. It is on by default; `-DDISABLE_ANALYTICS=true`
-turns it off, and either way the server log says which
-(`Storm startup analytics: enabled — … Disable with -DDISABLE_ANALYTICS=true.`).
 
 Players who join your server get Storm through the workshop auto-download and —
 unless they use the Storm Launcher — never see an acceptance dialog. Telling

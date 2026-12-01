@@ -532,7 +532,7 @@ once with `--accept-terms` (prints the document, records acceptance, exits).
 
 The same file is copied into `storm.jar` by the core project's
 `processResources` and logged at every Storm JVM boot by `StormPrivacyNotice`
-(see [Startup analytics & privacy notice](server-configuration.md#startup-analytics--privacy-notice)),
+(see [Privacy notice](server-configuration.md#privacy-notice)),
 so dedicated-server operators — who never see the launcher dialog — get the
 notice in their server log.
 

@@ -1,5 +1,5 @@
 Storm & Storm Launcher — Terms of Use & Privacy Policy
-Version: 2026-08-31
+Version: 2026-12-01
 
 This document covers two programs: Storm, a framework that runs inside the
 Project Zomboid game and dedicated server, and the Storm Launcher, a program
@@ -69,18 +69,17 @@ endorsed by, or affiliated with The Indie Stone or Valve.
       operator — decides what data their server collects about you and is
       responsible for what happens on it (section 4.2). If you join a
       Storm server without using the launcher, Storm still runs as one of
-      that server's required mods; sections 4.2 and 4.5 describe everything
+      that server's required mods; sections 4.2 and 4.3 describe everything
       it does, and the server operator is responsible for bringing their
       rules and this document to your attention.
 
   3.5 Server operators. If you run a dedicated server with Storm installed,
       you are responsible for that server, for the players' data it holds,
-      and for telling your players what your server does with it. Storm
-      itself sends one start-up snapshot to the operator (section 4.5); you
-      may turn that off. Players who join without the launcher are never
-      shown an acceptance screen, so informing them falls to you: link this
-      document, or your own notice covering the same facts, in your server
-      rules, description or welcome message.
+      and for telling your players what your server does with it. Players
+      who join without the launcher are never shown an acceptance screen,
+      so informing them falls to you: link this document, or your own
+      notice covering the same facts, in your server rules, description or
+      welcome message.
 
   3.6 Availability. The operator may change, suspend or discontinue the
       update service, the log-report service, or the programs themselves at
@@ -99,13 +98,10 @@ endorsed by, or affiliated with The Indie Stone or Valve.
 
 4. PRIVACY POLICY — WHAT DATA IS HANDLED, AND WHY
 
-Short version: the launcher and the Storm client send no analytics or
-telemetry. The only data the operator keeps is (a) a log report you
-choose to send by clicking "Send Logs", and (b) a start-up snapshot from
-dedicated servers, which contains no IP address or player data and can be
-switched off. Both are kept for 7 days, then deleted. Everything else
-stays on your machine or goes to services you already use (Steam, the
-game server you chose).
+Short version: the only data the operator keeps is a log report you choose
+to send by clicking "Send Logs". It is kept for 7 days, then deleted.
+Everything else stays on your machine or goes to services you already use
+(Steam, the game server you chose).
 
   4.1 Data that stays on your machine
 
@@ -149,8 +145,8 @@ game server you chose).
         (S3 and CloudFront); the operator keeps no access logs of these
         downloads.
 
-      - Discord. Used only as the storage back-end for 4.4 and 4.5. Nothing
-        reaches Discord unless one of those two sections applies.
+      - Discord. Used only as the storage back-end for 4.4. Nothing reaches
+        Discord unless that section applies.
 
   4.4 Data sent only when you explicitly choose "Send Logs"
 
@@ -192,36 +188,7 @@ game server you chose).
       Legal basis: your consent, given when you confirm the prompt. You may
       simply not click "Send Logs"; the launcher works the same either way.
 
-  4.5 Analytics
-
-      The launcher and the Storm client (the part of Storm that runs inside
-      your game) send no analytics or telemetry of any kind.
-
-      Dedicated servers running Storm post one snapshot per start-up to
-      the operator, sent when the server finishes starting:
-      - Storm version and Project Zomboid version,
-      - the server's PublicName from its configuration,
-      - operating system and architecture, CPU core count, RAM, JVM
-        version and configured maximum heap size,
-      - Storm's own tuning values (tick intervals, thresholds, ports),
-      - the Mods and WorkshopItems lines from the server configuration.
-
-      It does not include the server's IP address, any player names, Steam
-      IDs, chat, or save data. It is used to understand which Storm and game
-      versions and which mod combinations are in use so that compatibility
-      problems can be found and fixed. It is posted to a private Discord
-      channel readable only by the operator and kept for 7 days, then
-      deleted.
-
-      It is on by default. Server operators turn it off by adding the JVM
-      flag -DDISABLE_ANALYTICS=true; the server log states at every start
-      whether analytics is enabled or disabled. Legal basis: the operator's
-      legitimate interest in keeping Storm working across game updates,
-      balanced by collecting no player data — and nothing about the server
-      operator beyond what they chose to publish as the server's
-      PublicName — and offering a one-flag opt-out.
-
-  4.6 Children
+  4.5 Children
 
       Storm and the launcher are not directed at children. Project Zomboid
       is rated for mature audiences and a Steam account requires you to be
@@ -232,29 +199,27 @@ game server you chose).
       anyone under 13; if you believe that has happened, email the address
       in section 1 and it will be deleted.
 
-  4.7 Your rights
+  4.6 Your rights
 
       You may ask what data the operator holds about you, ask for it to be
       corrected or deleted, or withdraw consent, by emailing
       sentientsimulationsprivacy@gmail.com. For a log report, quote the
-      report id. For a server snapshot, quote your server's PublicName.
-      Requests are answered within one month. If you are in the EEA or the UK
-      you also have the right to complain to your local data-protection
-      authority.
+      report id. Requests are answered within one month. If you are in the
+      EEA or the UK you also have the right to complain to your local
+      data-protection authority.
 
       Because the programs are open source, you can verify every statement
       above in the source code: the launcher's log report is
       launcher/src/main/java/io/pzstorm/launcher/LogReport.java and
-      LogScrubber.java; the server snapshot is
-      src/main/java/io/pzstorm/storm/diagnostics/StormStartupAnalytics.java.
+      LogScrubber.java.
 
-  4.8 Where the data lives
+  4.7 Where the data lives
 
-      The log reports (4.4) and server snapshots (4.5) are stored on
-      Discord; the update service's files (4.3) are hosted on Amazon Web
-      Services. Each provider handles the data that passes through it
-      under its own privacy policy, and both may process that data in the
-      United States or other countries outside the EEA and the UK.
+      The log reports (4.4) are stored on Discord; the update service's
+      files (4.3) are hosted on Amazon Web Services. Each provider handles
+      the data that passes through it under its own privacy policy, and both
+      may process that data in the United States or other countries outside
+      the EEA and the UK.
 
 
 5. CHANGES TO THIS DOCUMENT
