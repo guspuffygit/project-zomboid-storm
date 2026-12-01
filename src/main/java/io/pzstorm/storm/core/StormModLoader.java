@@ -21,7 +21,6 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jetbrains.annotations.Nullable;
-import zombie.core.Core;
 import zombie.core.GameVersion;
 
 /**
@@ -93,7 +92,7 @@ public class StormModLoader extends URLClassLoader {
             throws IOException {
         STORM_MODS.clear();
 
-        GameVersion gameVersion = Core.getInstance().getGameVersion();
+        GameVersion gameVersion = GameVersionReader.read();
 
         for (Path modDir : modDirectories) {
             try {

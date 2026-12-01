@@ -7,23 +7,32 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import lombok.Getter;
-import zombie.Lua.LuaManager;
 
 public class StormPaths {
 
-    private static final File luaCacheDir = new File(LuaManager.getLuaCacheDir());
-
-    /** Directory to store persisted global data */
+    /**
+     * Directory to store persisted global data. The root follows {@code
+     * ZomboidFileSystem.getCacheDir} without loading a game class, because mod transformers are not
+     * registered yet when this class initializes.
+     */
     @Getter private static final File stormDataDirectory = initStormDataDirectory();
 
     private static File initStormDataDirectory() {
-        File dir = new File(luaCacheDir, "storm");
+        File dir = cacheRoot().resolve("Lua").resolve("storm").toFile();
 
         if (!dir.exists()) {
             dir.mkdirs();
         }
 
         return dir;
+    }
+
+    static Path cacheRoot() {
+        String root = System.getProperty("deployment.user.cachedir");
+        if (root == null || System.getProperty("os.name").startsWith("Win")) {
+            root = System.getProperty("user.home");
+        }
+        return Path.of(root, "Zomboid");
     }
 
     public static Path findFileInParents(String targetFileName) throws RuntimeException {

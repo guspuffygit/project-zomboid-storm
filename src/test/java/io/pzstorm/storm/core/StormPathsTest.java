@@ -45,4 +45,10 @@ class StormPathsTest {
             System.setProperty("user.dir", userDir);
         }
     }
+
+    @Test
+    void theCacheRootIsTheOneTheGameDerives() {
+        assertEquals(
+                Path.of(zombie.ZomboidFileSystem.instance.getCacheDir()), StormPaths.cacheRoot());
+    }
 }
