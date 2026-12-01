@@ -1,8 +1,10 @@
 package io.pzstorm.storm.advice.client.mainthread;
 
+import io.pzstorm.storm.client.render.RendererHooks;
 import java.lang.ref.WeakReference;
 import java.nio.ByteBuffer;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.system.MemoryUtil;
 
 /**
  * Fills and uploads the world map's visited texture. Vanilla writes each texel of the changed
@@ -177,6 +179,7 @@ public final class StormVisitedTexture {
         if (!full && (x1 < 0 || y1 < 0 || x2 >= width || y2 >= height)) {
             full = true;
         }
+        RendererHooks hooks = RendererHooks.get();
         if (full) {
             GL11.glTexImage2D(
                     target, level, internalFormat, width, height, border, format, type, pixels);
@@ -184,6 +187,9 @@ public final class StormVisitedTexture {
                 uploaded = new WeakReference<>(pixels);
             }
             fullUploads++;
+            if (hooks.tracksTextureUploads()) {
+                hooks.textureUploaded(GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D));
+            }
             return;
         }
         ByteBuffer rows = pixels.duplicate();
@@ -197,6 +203,16 @@ public final class StormVisitedTexture {
             GL11.glPixelStorei(UNPACK_ROW_LENGTH, 0);
         }
         partUploads++;
+        if (hooks.tracksTextureUploads()) {
+            hooks.textureRegionUploaded(
+                    GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D),
+                    MemoryUtil.memAddress(rows),
+                    width,
+                    x1,
+                    y1,
+                    x2 - x1 + 1,
+                    y2 - y1 + 1);
+        }
     }
 
     public static void setEnabled(boolean on) {

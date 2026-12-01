@@ -40,6 +40,7 @@ public final class CutawayInvalidationFilter {
     private static volatile boolean failed;
     private static volatile long externalEpoch;
     private static boolean recording;
+    private static boolean issuing;
     private static boolean dormant;
     private static Thread renderThread;
 
@@ -79,11 +80,19 @@ public final class CutawayInvalidationFilter {
             return;
         }
         recording = false;
+        issuing = true;
         try {
             tracker.end(threw);
         } catch (Throwable t) {
             fail(t);
+        } finally {
+            issuing = false;
         }
+    }
+
+    /** True while {@link #end} issues the invalidations of the cutaway visit that just ran. */
+    public static boolean issuing() {
+        return issuing;
     }
 
     public static void setFlag(IsoGridSquare square, int playerIndex, int flags, long now) {

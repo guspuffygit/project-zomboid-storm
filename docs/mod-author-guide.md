@@ -139,6 +139,26 @@ translations, and the game's language fallbacks apply.
 
 Neither is part of the Lua checksum.
 
+## Renderer hooks
+
+A mod that draws the world itself subclasses `io.pzstorm.storm.client.render.RendererHooks` and
+installs the subclass with `RendererHooks.install(hooks)`. Storm's OpenGL render work then steps
+aside or reports to the mod. Every default keeps Storm's own behaviour.
+
+Install once, from `ZomboidMod.registerEventHandlers()`, before the game starts its threads. The hooks
+are for client mods. There is one slot, and the last install wins.
+
+| Method | Use |
+|--------|-----|
+| `drawsWorld()` | Return `true` when the mod draws the chunk textures, trees and cutaways. |
+| `drawsPuddles()` | Return `true` when the mod draws the puddles. |
+| `puddlesOnTranslucentFloors()` | Whether puddles also lie over translucent floors. |
+| `tracksTextureUploads()` | Return `true` to receive the two upload reports. They cost a GL read each. |
+| `textureUploaded(...)`, `textureRegionUploaded(...)` | A texture got new contents outside `TextureID`. |
+| `timesStormEvents()`, `stormEventsStart()`, `stormEventsEnd(start)` | Bracket Storm's event dispatch for a frame timer. |
+
+The Javadoc on the class names the thread each call runs on.
+
 ## Built-in Server Commands
 
 Storm registers a small set of debug commands in addition to vanilla's. They are

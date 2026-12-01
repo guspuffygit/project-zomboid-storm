@@ -352,6 +352,13 @@ public final class LazyTilePages {
         }
     }
 
+    /** True when a draw on {@code level} of {@code chunk} skipped an unready tile. Game thread. */
+    public static boolean isWaiting(IsoChunk chunk, int level) {
+        long[] mask = WAITING_LEVELS.get(chunk);
+        int bit = level + 32;
+        return mask != null && bit >= 0 && bit <= 63 && (mask[0] & (1L << bit)) != 0;
+    }
+
     private static void waitForRedraw(IsoGridSquare square) {
         if (square == null || square.chunk == null) {
             return;

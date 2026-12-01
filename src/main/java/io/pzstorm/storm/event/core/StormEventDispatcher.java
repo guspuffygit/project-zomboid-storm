@@ -3,6 +3,7 @@ package io.pzstorm.storm.event.core;
 import static io.pzstorm.storm.logging.StormLogger.LOGGER;
 
 import com.google.common.collect.Sets;
+import io.pzstorm.storm.client.render.RendererHooks;
 import io.pzstorm.storm.event.lua.OnClientCommandEvent;
 import io.pzstorm.storm.event.zomboid.OnPacketReceivedEvent;
 import io.pzstorm.storm.event.zomboid.OnTriggerLuaEvent;
@@ -332,6 +333,20 @@ public class StormEventDispatcher {
     }
 
     public static void dispatchEvent(ZomboidEvent event) {
+        RendererHooks hooks = RendererHooks.get();
+        if (hooks.timesStormEvents()) {
+            long start = hooks.stormEventsStart();
+            try {
+                dispatch(event);
+            } finally {
+                hooks.stormEventsEnd(start);
+            }
+            return;
+        }
+        dispatch(event);
+    }
+
+    private static void dispatch(ZomboidEvent event) {
         String eventName = event.getClass().getSimpleName();
         Set<EventHandlerMethod> handlerMethods = DISPATCH_REGISTRY.get(event.getClass());
         if (handlerMethods != null) {

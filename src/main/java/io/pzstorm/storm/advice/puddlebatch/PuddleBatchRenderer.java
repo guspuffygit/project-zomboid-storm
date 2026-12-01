@@ -1,5 +1,6 @@
 package io.pzstorm.storm.advice.puddlebatch;
 
+import io.pzstorm.storm.client.render.RendererHooks;
 import io.pzstorm.storm.logging.StormLogger;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -96,7 +97,7 @@ public final class PuddleBatchRenderer {
 
     /** Returns true when this pass replaced the vanilla body, false when vanilla must run. */
     public static boolean render(Object fboRenderCell, int playerIndex) {
-        if (failed || !enabled) {
+        if (failed || !enabled || RendererHooks.get().drawsPuddles()) {
             if (!TABLE.isEmpty()) {
                 releaseEverything();
             }
@@ -307,7 +308,7 @@ public final class PuddleBatchRenderer {
             }
             IsoObject floor = square.getFloor();
             if (floor == null
-                    || (PerformanceSettings.puddlesQuality < 2
+                    || (!RendererHooks.get().puddlesOnTranslucentFloors()
                             && floor.getRenderInfo(playerIndex).layer
                                     == ObjectRenderLayer.TranslucentFloor)) {
                 continue;

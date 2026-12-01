@@ -2,6 +2,7 @@ package io.pzstorm.storm.advice.treebake;
 
 import static io.pzstorm.storm.logging.StormLogger.LOGGER;
 
+import io.pzstorm.storm.client.render.RendererHooks;
 import zombie.characters.IsoPlayer;
 import zombie.core.Core;
 import zombie.iso.IsoChunk;
@@ -62,7 +63,7 @@ public final class TreeBake {
     }
 
     private static boolean wanted(int playerIndex) {
-        if (!enabled || IsoPlayer.numPlayers != 1) {
+        if (!enabled || IsoPlayer.numPlayers != 1 || RendererHooks.get().drawsWorld()) {
             return false;
         }
         if (Core.getInstance().getOptionDoWindSpriteEffects()) {

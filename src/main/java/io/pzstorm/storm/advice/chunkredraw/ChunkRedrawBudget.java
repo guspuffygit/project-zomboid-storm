@@ -2,6 +2,7 @@ package io.pzstorm.storm.advice.chunkredraw;
 
 import static io.pzstorm.storm.logging.StormLogger.LOGGER;
 
+import io.pzstorm.storm.client.render.RendererHooks;
 import java.util.HashMap;
 import zombie.iso.IsoCamera;
 import zombie.iso.IsoChunk;
@@ -56,7 +57,7 @@ public final class ChunkRedrawBudget {
     private ChunkRedrawBudget() {}
 
     public static boolean active() {
-        return budgetMicros > 0 && !failed;
+        return budgetMicros > 0 && !failed && !RendererHooks.get().drawsWorld();
     }
 
     public static boolean isDirty(Object renderLevels, int level, float cameraZoom) {

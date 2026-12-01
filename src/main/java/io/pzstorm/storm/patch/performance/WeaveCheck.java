@@ -10,12 +10,12 @@ import net.bytebuddy.jar.asm.Opcodes;
  * matches the audited vanilla method. A relaxed member substitution matches nothing without
  * complaint, and a half-woven class would filter invalidations it cannot see.
  */
-final class WeaveCheck {
+public final class WeaveCheck {
 
-    static final String FILTER =
+    public static final String FILTER =
             "io/pzstorm/storm/advice/cutawayinvalidate/CutawayInvalidationFilter";
-    static final String SQUARE = "zombie/iso/IsoGridSquare";
-    static final String RENDER_LEVELS = "zombie/iso/fboRenderChunk/FBORenderLevels";
+    public static final String SQUARE = "zombie/iso/IsoGridSquare";
+    public static final String RENDER_LEVELS = "zombie/iso/fboRenderChunk/FBORenderLevels";
 
     private WeaveCheck() {}
 
@@ -23,7 +23,7 @@ final class WeaveCheck {
      * @param method name of the enclosing method, or {@code null} for the whole class
      * @param descriptor descriptor of the enclosing method, or {@code null} for any overload
      */
-    static int count(
+    public static int count(
             byte[] classBytes, String method, String descriptor, String owner, String callee) {
         int[] count = {0};
         new ClassReader(classBytes)
@@ -64,7 +64,7 @@ final class WeaveCheck {
     /**
      * Counts {@code PUTFIELD}/{@code PUTSTATIC} writes of {@code owner.field} like {@link #count}.
      */
-    static int countFieldWrites(
+    public static int countFieldWrites(
             byte[] classBytes, String method, String descriptor, String owner, String field) {
         int[] count = {0};
         new ClassReader(classBytes)
@@ -106,7 +106,7 @@ final class WeaveCheck {
         return count[0];
     }
 
-    static void requireFieldWrites(
+    public static void requireFieldWrites(
             byte[] classBytes,
             String method,
             String descriptor,
@@ -134,13 +134,13 @@ final class WeaveCheck {
      * True when {@code method} holds one {@code begin} and at least one {@code end} call on {@code
      * owner}.
      */
-    static boolean bracketed(byte[] classBytes, String method, String owner) {
+    public static boolean bracketed(byte[] classBytes, String method, String owner) {
         return count(classBytes, method, null, owner, "begin") == 1
                 && count(classBytes, method, null, owner, "end") >= 1
                 && count(classBytes, null, null, owner, "begin") == 1;
     }
 
-    static void require(
+    public static void require(
             byte[] classBytes,
             String method,
             String descriptor,

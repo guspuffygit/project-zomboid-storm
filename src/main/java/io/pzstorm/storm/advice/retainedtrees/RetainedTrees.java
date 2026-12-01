@@ -4,6 +4,7 @@ import static io.pzstorm.storm.logging.StormLogger.LOGGER;
 
 import gnu.trove.map.hash.TIntIntHashMap;
 import gnu.trove.map.hash.TLongObjectHashMap;
+import io.pzstorm.storm.client.render.RendererHooks;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import zombie.characters.IsoPlayer;
@@ -104,6 +105,7 @@ public final class RetainedTrees {
             active =
                     enabled
                             && !failed
+                            && !RendererHooks.get().drawsWorld()
                             && IsoPlayer.numPlayers == 1
                             && !Core.getInstance().getOptionDoWindSpriteEffects();
             if (active) {
