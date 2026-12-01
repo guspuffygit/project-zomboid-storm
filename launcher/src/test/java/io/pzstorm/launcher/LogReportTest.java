@@ -141,6 +141,28 @@ class LogReportTest {
     }
 
     @Test
+    void zipBundlesGameOptionsWithoutTheMicrophoneName() throws IOException {
+        Path zomboidDir = Files.createDirectories(LauncherPaths.zomboidDir());
+        Files.write(
+                zomboidDir.resolve("options.ini"),
+                "textureCompression=true\r\nvoiceRecordDeviceName=Jane's AirPods\r\nwater=1\r\n"
+                        .getBytes(StandardCharsets.UTF_8));
+
+        Map<String, byte[]> entries = unzip(LogReport.buildZip("meta", null));
+
+        assertEquals(
+                "textureCompression=true\r\nvoiceRecordDeviceName=<redacted>\r\nwater=1\r\n",
+                new String(entries.get("zomboid/options.ini"), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void emptyMicrophoneNameStaysEmpty() {
+        assertEquals(
+                "voiceRecordDeviceName=\r\nwater=1\r\n",
+                LogReport.redactGameOptions("voiceRecordDeviceName=\r\nwater=1\r\n"));
+    }
+
+    @Test
     void accountNameIsScrubbedFromEveryEntry() throws IOException {
         Files.createDirectories(LauncherPaths.logFile().getParent());
         Files.write(

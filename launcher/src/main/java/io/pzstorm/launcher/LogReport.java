@@ -183,11 +183,11 @@ public final class LogReport {
     }
 
     /**
-     * metadata.txt + launcher/game logs (current and previous run) + Zomboid's console.txt + the
-     * newest files under Zomboid/Logs (which is also where Storm writes main.log/debug.log) + the
-     * newest JVM fatal-error dumps from the game dir — a crashed JVM's real diagnosis lives in
-     * hs_err_pid*.log, not in its truncated stdout. Every entry passes through {@link LogScrubber}
-     * so the OS account name never leaves the machine.
+     * metadata.txt + launcher/game logs (current and previous run) + Zomboid's console.txt and
+     * options.ini + the newest files under Zomboid/Logs (which is also where Storm writes
+     * main.log/debug.log) + the newest JVM fatal-error dumps from the game dir — a crashed JVM's
+     * real diagnosis lives in hs_err_pid*.log, not in its truncated stdout. Every entry passes
+     * through {@link LogScrubber} so the OS account name never leaves the machine.
      */
     static byte[] buildZip(String metadata, Path gameDir) {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -198,6 +198,7 @@ public final class LogReport {
             putFileTail(zip, "launcher/game-prev.log", LauncherPaths.previousGameLogFile());
             putFileTail(
                     zip, "zomboid/console.txt", LauncherPaths.zomboidDir().resolve("console.txt"));
+            putGameOptions(zip, LauncherPaths.zomboidDir().resolve("options.ini"));
             for (Path log : newestZomboidLogs()) {
                 putFileTail(zip, "zomboid/Logs/" + log.getFileName(), log);
             }
@@ -275,6 +276,27 @@ public final class LogReport {
         } catch (IOException e) {
             Log.warn("Could not attach " + file + ": " + e.getMessage());
         }
+    }
+
+    private static void putGameOptions(ZipOutputStream zip, Path file) {
+        if (!Files.isRegularFile(file)) {
+            return;
+        }
+        try {
+            String options = new String(tail(file), StandardCharsets.UTF_8);
+            String redacted = redactGameOptions(LogScrubber.scrub(options));
+            putEntry(zip, "zomboid/options.ini", redacted.getBytes(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            Log.warn("Could not attach " + file + ": " + e.getMessage());
+        }
+    }
+
+    /** Audio device names often carry the owner's real name ("Jane's AirPods"). */
+    private static final java.util.regex.Pattern PERSONAL_GAME_OPTION =
+            java.util.regex.Pattern.compile("(?m)^(voiceRecordDeviceName=)[^\\r\\n]+");
+
+    static String redactGameOptions(String options) {
+        return PERSONAL_GAME_OPTION.matcher(options).replaceAll("$1<redacted>");
     }
 
     private static void putEntry(ZipOutputStream zip, String name, byte[] content)
