@@ -5,6 +5,7 @@ import static io.pzstorm.storm.logging.StormLogger.LOGGER;
 import java.lang.ref.WeakReference;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicLong;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;
@@ -26,9 +27,14 @@ import zombie.core.textures.TextureID;
  * level there. {@link #upload} replaces the {@code glTexImage2D} calls of {@code
  * TextureID.generateHwId}. It uploads the worker's blocks when it has them and otherwise encodes on
  * the spot, which still costs about a third of the driver's time. Images the encoder cannot take,
- * an unsupported driver and any failure all fall back to the vanilla call.
+ * an unsupported driver, an AMD card and any failure all fall back to the vanilla call.
  *
- * <p>{@link #setEnabled(boolean)} and {@link #stats()} are reachable through Java eval.
+ * <p>AMD cards are excluded because players on them saw textures drawn black. Mip levels under
+ * {@link #MIN_PIXELS} keep the generic format, and a driver that does not resolve it to DXT5 leaves
+ * the mip chain incomplete.
+ *
+ * <p>Off by default, so every texture takes the vanilla call. {@link #setEnabled(boolean)} and
+ * {@link #stats()} are reachable through Java eval.
  */
 public final class StormTextureCompress {
 
@@ -50,9 +56,9 @@ public final class StormTextureCompress {
     private static long encodeNowNanos;
     private static long uploadedVanilla;
 
-    private static volatile boolean enabled = true;
+    private static volatile boolean enabled = false;
     private static volatile boolean disabled;
-    private static Boolean supported;
+    private static volatile Boolean supported;
 
     private record Pending(
             WeakReference<ByteBuffer> source, int width, int height, ByteBuffer blocks) {}
@@ -61,7 +67,7 @@ public final class StormTextureCompress {
 
     /** Exit of the image file tasks, on a file worker thread. */
     public static void precompress(Object result) {
-        if (disabled || !enabled || !TextureID.useCompression) {
+        if (disabled || !enabled || !TextureID.useCompression || Boolean.FALSE.equals(supported)) {
             return;
         }
         try {
@@ -111,8 +117,8 @@ public final class StormTextureCompress {
             if (pixels != null) {
                 blocks = take(pixels, width, height);
             }
-            if (!disabled
-                    && enabled
+            if (enabled
+                    && !disabled
                     && target == GL_TEXTURE_2D
                     && internalFormat == GL_COMPRESSED_RGBA
                     && format == GL_RGBA
@@ -216,10 +222,36 @@ public final class StormTextureCompress {
     }
 
     private static boolean supported() {
-        if (supported == null) {
-            supported = GL.getCapabilities().GL_EXT_texture_compression_s3tc;
+        Boolean known = supported;
+        if (known == null) {
+            known = detectSupport();
+            supported = known;
         }
-        return supported;
+        return known;
+    }
+
+    private static boolean detectSupport() {
+        String vendor = GL11.glGetString(GL11.GL_VENDOR);
+        String renderer = GL11.glGetString(GL11.GL_RENDERER);
+        boolean amd = isAmd(vendor, renderer);
+        boolean s3tc = GL.getCapabilities().GL_EXT_texture_compression_s3tc;
+        LOGGER.info(
+                "Storm: Java texture compression {} (vendor={}, renderer={}, s3tc={})",
+                s3tc && !amd ? "on" : "off",
+                vendor,
+                renderer,
+                s3tc);
+        return s3tc && !amd;
+    }
+
+    static boolean isAmd(String vendor, String renderer) {
+        String v = vendor == null ? "" : vendor.toLowerCase(Locale.ROOT);
+        String r = renderer == null ? "" : renderer.toLowerCase(Locale.ROOT);
+        return v.startsWith("ati ")
+                || v.startsWith("amd")
+                || v.startsWith("advanced micro devices")
+                || r.startsWith("amd ")
+                || r.contains("radeon");
     }
 
     private static void latchOff(Throwable t) {

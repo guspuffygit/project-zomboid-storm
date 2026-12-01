@@ -63,12 +63,31 @@ class LogReportTest {
         assertTrue(metadata.contains("OS: " + System.getProperty("os.name")));
         assertTrue(metadata.contains("Architecture: " + System.getProperty("os.arch")));
         assertTrue(metadata.contains("Java: " + System.getProperty("java.version")));
+        assertTrue(metadata.contains("GPU: unknown"));
         assertTrue(metadata.contains("CPU cores: "));
         assertTrue(metadata.contains("System RAM: "));
         assertTrue(metadata.contains("-Xmx16g"));
         assertTrue(metadata.contains("Saved servers: 1"));
         assertFalse(metadata.contains("sekrit"), "server password must never leave the machine");
         assertFalse(metadata.contains("hunter2"), "account password must never leave the machine");
+    }
+
+    @Test
+    void metadataNamesTheGpuFromTheTopOfConsoleTxt() throws IOException {
+        Path zomboidDir = Files.createDirectories(tmp.resolve("Zomboid"));
+        Files.writeString(
+                zomboidDir.resolve("console.txt"),
+                "LOG  : General      f:0> GraphicsCard: ATI Technologies Inc. AMD Radeon RX 6800\r\n"
+                        + "LOG  : General      f:0> OpenGL version: 4.6.0 Compatibility Profile\r\n"
+                        + "x".repeat(2 * LogReport.TAIL_BYTES));
+
+        String metadata = LogReport.metadata(new LauncherConfig(), "aaaaaaaaaa", null);
+
+        assertTrue(
+                metadata.contains(
+                        "GPU: ATI Technologies Inc. AMD Radeon RX 6800"
+                                + " (OpenGL 4.6.0 Compatibility Profile)\n"),
+                metadata);
     }
 
     @Test

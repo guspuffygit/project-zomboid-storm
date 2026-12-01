@@ -74,7 +74,7 @@ public final class SendLogsDialog {
                                     + " and reports are deleted after 7 days.<br><br>"
                                     + "Data sent will include:<br>"
                                     + "&nbsp;&nbsp;• Information about this PC (operating system,"
-                                    + " CPU, RAM, Java version)<br>"
+                                    + " CPU, GPU, RAM, Java version)<br>"
                                     + "&nbsp;&nbsp;• Launcher settings and launcher logs<br>"
                                     + "&nbsp;&nbsp;• Logs from Project Zomboid and Storm"
                                     + " (console.txt and the Logs folder)<br>"

@@ -16,6 +16,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -127,6 +129,7 @@ public final class LogReport {
         lines.add("Log id: " + logId);
         lines.add("Launcher version: " + LauncherInfo.version());
         lines.add("OS: " + System.getProperty("os.name") + " " + System.getProperty("os.version"));
+        lines.add("GPU: " + gpu(LauncherPaths.zomboidDir().resolve("console.txt")));
         lines.add("Architecture: " + System.getProperty("os.arch"));
         lines.add(
                 "Java: "
@@ -156,9 +159,33 @@ public final class LogReport {
         return LogScrubber.scrub(String.join("\n", lines));
     }
 
+    /** The game prints its graphics card before it loads mods, so the top of the file is enough. */
+    private static final int GPU_SCAN_BYTES = 1024 * 1024;
+
+    private static final Pattern GRAPHICS_CARD =
+            Pattern.compile("GraphicsCard: *(.+?)\\.?\\s*$", Pattern.MULTILINE);
+    private static final Pattern OPENGL_VERSION =
+            Pattern.compile("OpenGL version: *(.+?)\\.?\\s*$", Pattern.MULTILINE);
+
+    /** Graphics card and OpenGL version of the latest game run, or "unknown". */
+    static String gpu(Path consoleTxt) {
+        String head;
+        try (InputStream in = Files.newInputStream(consoleTxt)) {
+            head = new String(in.readNBytes(GPU_SCAN_BYTES), StandardCharsets.UTF_8);
+        } catch (IOException | RuntimeException e) {
+            return "unknown";
+        }
+        Matcher card = GRAPHICS_CARD.matcher(head);
+        if (!card.find()) {
+            return "unknown";
+        }
+        Matcher version = OPENGL_VERSION.matcher(head);
+        return card.group(1) + (version.find() ? " (OpenGL " + version.group(1) + ")" : "");
+    }
+
     /** VM-argument names that look like credentials; their values never leave the machine. */
-    private static final java.util.regex.Pattern SECRET_VM_ARG_NAME =
-            java.util.regex.Pattern.compile("(?i)pass|token|secret|credential|key");
+    private static final Pattern SECRET_VM_ARG_NAME =
+            Pattern.compile("(?i)pass|token|secret|credential|key");
 
     /**
      * Global VM args go into the report as typed, except that the value of any {@code name=value}
