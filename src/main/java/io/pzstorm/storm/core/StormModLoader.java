@@ -395,7 +395,7 @@ public class StormModLoader extends URLClassLoader {
             boolean preferLocal = StormEnv.isStormLocal();
 
             // Workshop-scanned dirs only load mods the server enabled; ~/Zomboid/mods and
-            // launcher-synced dirs always load (the launcher dir is server-curated already).
+            // launcher dirs always load (the launcher already matched them to the server's list).
             Set<String> enabledWorkshopMods = StormWorkshopModGate.enabledMods();
             Set<Path> gatedDirectories = new HashSet<>();
             if (enabledWorkshopMods != null) {
@@ -415,8 +415,8 @@ public class StormModLoader extends URLClassLoader {
                 }
             }
 
-            // Launcher-synced mods go last: on id collision the last cataloged dir wins,
-            // and the launcher dir holds the exact versions the target server published.
+            // Launcher mods go last, because the last cataloged dir wins on id collision and
+            // the launcher only passes builds that are higher than the workshop copy.
             catalogModJars(
                     Stream.of(
                                     preferLocal ? workshopDirectories : localWorkshopDirectories,

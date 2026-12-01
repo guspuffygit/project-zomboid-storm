@@ -5,18 +5,21 @@ A Storm mod is a regular `.jar` that ships at least one class implementing
 version-specific directory (e.g. `42/`), instantiates the entry point, and gives
 it three hooks for registering surfaces:
 
-Where mods load from: `~/Zomboid/mods` and the launcher-synced directory are
-always cataloged. Workshop folders (Steam workshop content under `steamapps/`
-and `~/Zomboid/Workshop`) are gated on server JVMs: a workshop mod's java jars
+Where mods load from: `~/Zomboid/mods` and the launcher's mod directory
+(`-Dstorm.launcher.mods`) are always cataloged. Workshop folders (Steam workshop content under `steamapps/`
+and `~/Zomboid/Workshop`) are gated. On a server JVM a workshop mod's java jars
 only load when its mod id appears on the `Mods=` line of
 `<cachedir>/Server/<servername>.ini` — the same list PZ itself loads.
-`-Dstorm.workshop.mods=<id;id;…>` overrides the enabled set on any JVM
-(clients without the override load everything, as they have no server context
-at bootstrap). See `io.pzstorm.storm.core.StormWorkshopModGate`.
+`-Dstorm.workshop.mods=<id;id;…>` overrides the enabled set on any JVM. The
+launcher passes it on a join. A client without it loads no workshop-folder mods.
+See `io.pzstorm.storm.core.StormWorkshopModGate`.
 The Steam workshop content dir comes from `-Dstorm.workshop.dir` when set
 (the launcher passes it), else from the first `steamapps` entry above the
 JVM's working dir; the startup log prints the resolved dir and how many mod
 folders each source contributed, then `Cataloged N mod jar(s)`.
+A `stormSource` line in `mod.info` lets the launcher load newer builds of a
+Workshop mod from the CDN. See
+[Mod updates: the CDN channel](launcher.md#mod-updates-the-cdn-channel).
 
 ```java
 public final class MyMod implements ZomboidMod {
@@ -138,6 +141,9 @@ translations, and the game's language fallbacks apply.
 - A file that cannot be read is logged and skipped.
 
 Neither is part of the Lua checksum.
+
+Both follow the jar that loads, so a CDN build can change them. Files under `media/` always come from
+the Workshop copy.
 
 ## Renderer hooks
 

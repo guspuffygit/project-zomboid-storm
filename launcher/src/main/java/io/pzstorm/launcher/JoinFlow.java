@@ -72,6 +72,8 @@ public final class JoinFlow {
             JoinTiming.mark("workshopUpdate");
             StormCorePrestage.run(config.resolveBootstrapDir(config.resolveGameDir()));
             JoinTiming.mark("stormCorePrestage");
+            Path launcherMods = ModChannel.prepareJoin(config, required);
+            JoinTiming.mark("modChannel");
             boolean handoffActive = prepareAutoJoin(config, profile);
             JoinTiming.mark("autoJoinHandoff");
             // after the workshop update, so the fingerprint describes what the game will load
@@ -83,7 +85,8 @@ public final class JoinFlow {
                     handoffActive,
                     required.mods,
                     required.joinChecksums(),
-                    fingerprint);
+                    fingerprint,
+                    launcherMods);
         } finally {
             JoinTiming.end();
         }
@@ -852,16 +855,17 @@ public final class JoinFlow {
             boolean handoffActive,
             List<String> serverMods)
             throws IOException {
-        return launch(config, profile, handoffActive, serverMods, null, null);
+        return launch(config, profile, handoffActive, serverMods, null, null, null);
     }
 
-    public static Process launch(
+    private static Process launch(
             LauncherConfig config,
             ServerProfile profile,
             boolean handoffActive,
             List<String> serverMods,
             String joinChecksums,
-            String joinFingerprint)
+            String joinFingerprint,
+            Path launcherModsDir)
             throws IOException {
         GameLaunch.LaunchPlan plan =
                 GameLaunch.plan(
@@ -870,7 +874,8 @@ public final class JoinFlow {
                         handoffActive ? LauncherPaths.autoJoinFile() : null,
                         serverMods,
                         joinChecksums,
-                        joinFingerprint);
+                        joinFingerprint,
+                        launcherModsDir);
         for (String warning : plan.warnings) {
             Log.warn(warning);
         }

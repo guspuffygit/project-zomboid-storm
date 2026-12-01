@@ -161,6 +161,11 @@ workshop updates.
    (Storm's experimental client performance patches are **on by default**;
    untick *"Experimental client performance fixes"* in Settings or pass your
    own `-Dstorm.experimental.clientperf=…` to override),
+   `-Dstorm.launcher.mods=<dir>` when a downloaded mod build beats its Workshop
+   copy (see [Mod updates: the CDN channel](#mod-updates-the-cdn-channel)),
+   `-Dstorm.launcher.mods=<dir>` when a downloaded mod build is higher than its
+   Workshop copy (see
+   [Mod updates: the CDN channel](#mod-updates-the-cdn-channel)),
    `-Dstorm.experimental.lazytiles=true` while *"Lazy tile loading
    (experimental)"* is ticked (**on by default**; Storm then loads tile-pack
    pages when they first come into view instead of all at join — see
@@ -342,6 +347,102 @@ the CDN just means a launcher fix no longer waits for — or forces — a
 workshop item publish. Tests point the check elsewhere with
 `-Dstorm.launcher.updateUrl=<url>`; repo/dist builds never stage, so they
 never CDN-update either.
+
+## Mod updates: the CDN channel
+
+A Storm mod can ship newer builds than its Workshop item without a Workshop
+publish or a server restart. The mod's `mod.info` names the source.
+
+```
+stormSource=https://guspuffy.com/storm/mods/<mod id>/
+```
+
+The Workshop copy stays a normal, complete mod. The game ignores the line.
+
+### Which copy loads
+
+The highest `modversion` wins. The Workshop copy wins a tie.
+
+| Start | Candidates |
+| --- | --- |
+| Join | The Workshop copy, the downloaded builds and the build on the CDN |
+| Plain start | The Workshop copy and the downloaded builds. Nothing is fetched. |
+
+- A join covers the mods in the server's `Mods=` that the launcher finds in the
+  server's Workshop items. When the item list is empty it searches every
+  installed item.
+- A plain start covers every installed Workshop item. A downloaded build needs
+  the Workshop copy to be installed.
+- The launcher skips and logs a mod that has a copy in `~/Zomboid/mods` or
+  `~/Zomboid/Workshop`.
+- A Workshop copy without a jar loses to any build.
+- A Workshop copy whose `modversion` is not a dotted number always loads.
+- `ModChannel` runs after the Storm core prestage. It passes the winners as
+  `-Dstorm.launcher.mods=<dir>`, which Storm catalogs last and does not gate.
+- A `-Dstorm.launcher.mods` in the player's own JVM args wins.
+- Storm loads jars from that folder. The game still reads Lua, scripts and other
+  media from the Workshop copy, so the join checksums do not change.
+
+### Manifest
+
+`https://guspuffy.com/storm/mods/<mod id>/manifest.json`
+
+```json
+{
+  "id": "example-b42",
+  "builds": [
+    {
+      "version": "1.0.1",
+      "pz": "42.22.2",
+      "minStorm": "2.16.0",
+      "platform": "windows-x64",
+      "files": [{"path": "42/example.jar", "sha256": "<hex>", "size": 12345}]
+    }
+  ]
+}
+```
+
+| Field | A build suits the player when |
+| --- | --- |
+| `pz` | It equals the PZ version of the Storm that will load |
+| `minStorm` | It is not above the Storm version that will load, staged core included |
+| `platform` | It is `any`, or it names the game JVM, for example `windows-x64`, `macos-arm64` or `linux-x64` |
+
+`files` lists the whole mod folder. Each file is served at `files/<sha256>`.
+
+### Trust
+
+- The prefix `https://guspuffy.com/storm/mods/` is compiled in. The source must
+  be that prefix plus the mod's own id.
+- Redirects are refused.
+- The manifest carries no URLs, and its `id` must be the mod id.
+- File paths must stay inside the mod folder.
+- A download stops at its declared size and must match its SHA-256.
+- The finished folder must hold a mod with that id, that version and a jar.
+
+### Failures
+
+A failure never stops the launch. The launcher gives up on a manifest after 8
+seconds and on a build after 2 minutes.
+
+| Failure | Result |
+| --- | --- |
+| No network, an error status, or a reply that is not a manifest | The Workshop copy or a higher downloaded build loads |
+| Wrong hash, size or content | Same, and the recorded build is kept |
+| Damaged file in the store | That build does not load. The next join downloads the file again. |
+
+### Store
+
+| Path under `<Zomboid>/storm/mods` | Holds |
+| --- | --- |
+| `files/<sha256>` | Each downloaded file once. A file that no record names is deleted after a day. |
+| `builds/<id>/<pz>_<platform>.json` | The last complete build. It is written after its files are verified. |
+| `sets/<hash>/<id>/` | The folder that the game reads. It is verified at each launch and deleted after 7 unused days. |
+
+### Publish
+
+Publishing is a task in the mod's own repo. `project-zomboid-java-mod-private`
+has `deployModCdn`.
 
 ## Workshop query over UDP
 

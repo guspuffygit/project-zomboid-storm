@@ -239,3 +239,5 @@ bootstrap). Scope limit: the CDN channel replaces `storm.jar` only — a
 dependency change under `42/lib` still needs a workshop publish. Overrides:
 `-Dstorm.core.updateUrl=<url>` points the check elsewhere, and setting it
 empty disables the channel.
+
+Mods have [their own CDN channel](launcher.md#mod-updates-the-cdn-channel).

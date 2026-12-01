@@ -102,6 +102,12 @@ public final class GameLaunch {
      */
     public static final String HANDOFF_PROPERTY = "storm.launcher.handoff";
 
+    /**
+     * Names a folder of mods that replace their workshop copies. Keep in sync with {@code
+     * io.pzstorm.storm.core.StormPaths}.
+     */
+    public static final String MODS_DIR_PROPERTY = "storm.launcher.mods";
+
     public static final class LaunchPlan {
         public final List<String> command;
         public final Path workingDir;
@@ -201,6 +207,25 @@ public final class GameLaunch {
             String joinChecksums,
             String joinFingerprint)
             throws IOException {
+        return plan(
+                config, profile, autoJoinFile, serverMods, joinChecksums, joinFingerprint, null);
+    }
+
+    /** A start to the main menu, with the downloaded mods that beat their workshop copies. */
+    public static LaunchPlan planPlainStart(LauncherConfig config) throws IOException {
+        return plan(config, null, null, null, null, null, ModChannel.preparePlainStart(config));
+    }
+
+    /** A non-null {@code launcherModsDir} holds the mods {@link ModChannel} picked. */
+    static LaunchPlan plan(
+            LauncherConfig config,
+            ServerProfile profile,
+            Path autoJoinFile,
+            List<String> serverMods,
+            String joinChecksums,
+            String joinFingerprint,
+            Path launcherModsDir)
+            throws IOException {
         Path gameDir = config.resolveGameDir();
         if (gameDir == null) {
             throw new IOException(
@@ -260,6 +285,13 @@ public final class GameLaunch {
             }
             if (config.skipMenus && !specifiesSkipMenus(config, profile)) {
                 command.add("-D" + SKIP_MENUS_PROPERTY + "=true");
+            }
+            if (launcherModsDir != null && !specifiesModsDir(config, profile)) {
+                command.add(
+                        "-D"
+                                + MODS_DIR_PROPERTY
+                                + "="
+                                + pathArgFor(jvm, launcherModsDir.toAbsolutePath()));
             }
         } else {
             warnings.add(
@@ -342,6 +374,10 @@ public final class GameLaunch {
     /** User args win: an explicit -Dstorm.skipmenus=… suppresses the default. */
     static boolean specifiesSkipMenus(LauncherConfig config, ServerProfile profile) {
         return anyUserArgStartsWith(config, profile, "-D" + SKIP_MENUS_PROPERTY);
+    }
+
+    private static boolean specifiesModsDir(LauncherConfig config, ServerProfile profile) {
+        return anyUserArgStartsWith(config, profile, "-D" + MODS_DIR_PROPERTY);
     }
 
     /** User args win: an explicit -Xmx in either JVM-args field suppresses the managed heap. */

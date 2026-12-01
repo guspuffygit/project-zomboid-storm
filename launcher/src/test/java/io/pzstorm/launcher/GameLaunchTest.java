@@ -155,6 +155,32 @@ class GameLaunchTest {
     }
 
     @Test
+    void launcherModsFolderIsPassedOnlyWithStormAndYieldsToTheUsersOwnArg() throws IOException {
+        Path mods = tmp.resolve("sets").resolve("abc");
+        String arg =
+                "-D"
+                        + GameLaunch.MODS_DIR_PROPERTY
+                        + "="
+                        + GameLaunch.pathArgFor(Path.of(config().jvmPath), mods);
+        assertTrue(modsDirArgs(config(), mods).equals(List.of(arg)));
+        assertTrue(modsDirArgs(config(), null).isEmpty());
+
+        LauncherConfig withoutStorm = config();
+        withoutStorm.bootstrapDir = tmp.resolve("nope").toString();
+        assertTrue(modsDirArgs(withoutStorm, mods).isEmpty());
+
+        LauncherConfig withOwnArg = config();
+        withOwnArg.globalVmArgs.add("-Dstorm.launcher.mods=/own");
+        assertEquals(List.of("-Dstorm.launcher.mods=/own"), modsDirArgs(withOwnArg, mods));
+    }
+
+    private static List<String> modsDirArgs(LauncherConfig config, Path mods) throws IOException {
+        return GameLaunch.plan(config, null, null, null, null, null, mods).command.stream()
+                .filter(a -> a.startsWith("-D" + GameLaunch.MODS_DIR_PROPERTY))
+                .toList();
+    }
+
+    @Test
     void missingBootstrapWarnsAndLaunchesVanilla() throws IOException {
         LauncherConfig config = config();
         config.bootstrapDir = tmp.resolve("nope").toString();

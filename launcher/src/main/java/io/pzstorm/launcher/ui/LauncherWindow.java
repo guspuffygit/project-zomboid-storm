@@ -601,7 +601,7 @@ public final class LauncherWindow extends JFrame {
         runLaunch(
                 () -> {
                     GameProcessTracker.reapLeftover();
-                    GameLaunch.LaunchPlan plan = GameLaunch.plan(config, null);
+                    GameLaunch.LaunchPlan plan = GameLaunch.planPlainStart(config);
                     plan.warnings.forEach(Log::warn);
                     Log.info("Launching: " + GameLaunch.describe(plan));
                     Log.info("Game JVM args: " + GameLaunch.describeJvmArgs(plan));
