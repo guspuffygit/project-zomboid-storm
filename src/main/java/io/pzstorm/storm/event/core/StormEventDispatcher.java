@@ -15,6 +15,7 @@ import io.pzstorm.storm.metrics.EventDispatchMetrics;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.jetbrains.annotations.Nullable;
@@ -119,7 +120,8 @@ public class StormEventDispatcher {
 
                     Set<EventHandlerMethod> handlerMethods = DISPATCH_REGISTRY.get(eventClass);
                     if (handlerMethods == null) {
-                        DISPATCH_REGISTRY.put(eventClass, Sets.newHashSet(eventHandlerMethod));
+                        DISPATCH_REGISTRY.put(
+                                eventClass, Sets.newLinkedHashSet(List.of(eventHandlerMethod)));
                     } else handlerMethods.add(eventHandlerMethod);
                     recomputeLuaEventInterest();
                 } else {
