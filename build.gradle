@@ -846,7 +846,7 @@ tasks.register('writeWorkshopVdf') {
 	inputs.property('title', getWorkshopTitle())
 	inputs.property('description', workshopDescription)
 	inputs.property('modId', getModId())
-	inputs.property('changenote', 'Deployment')
+	inputs.property('changenote', findProperty('changenote') ?: 'Deployment')
 
 	outputs.file(outputFile)
 
@@ -859,6 +859,7 @@ tasks.register('writeWorkshopVdf') {
 		def escDesc = descriptionWithFooter.replace('\r', '').readLines().collect {
 			it.replaceFirst(/^\s+/, '')
 		}.join('\n').trim().replace('"', "'")
+		def escNote = inputs.properties['changenote'].toString().replace('"', "'").replace('\r', '')
 		def escTitle = inputs.properties['title'].replace('"', "'").replace('\r', '').replace('\n', ' ')
 		f.text = [
 			'"workshopitem"',
@@ -870,7 +871,7 @@ tasks.register('writeWorkshopVdf') {
 			"\t\"visibility\" \"${inputs.properties['visibility']}\"",
 			"\t\"title\" \"${escTitle}\"",
 			"\t\"description\" \"${escDesc}\"",
-			"\t\"changenote\" \"${inputs.properties['changenote']}\"",
+			"\t\"changenote\" \"${escNote}\"",
 			'}'
 		].join('\n') + '\n'
 	}
