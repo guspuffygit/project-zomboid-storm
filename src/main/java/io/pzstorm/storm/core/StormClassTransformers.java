@@ -73,10 +73,12 @@ import io.pzstorm.storm.patch.fixes.IsoMovingObjectIsPushedByForSeparateNullDefG
 import io.pzstorm.storm.patch.fixes.IsoObjectIDAllocateFixPatch;
 import io.pzstorm.storm.patch.fixes.IsoObjectTransmitUpdatedSpriteGuardPatch;
 import io.pzstorm.storm.patch.fixes.IsoZombieUpdateFixPatch;
+import io.pzstorm.storm.patch.fixes.MetaGridRoomLockPatch;
 import io.pzstorm.storm.patch.fixes.NetTimedActionPacketPatch;
 import io.pzstorm.storm.patch.fixes.NetTimedActionParsePatch;
 import io.pzstorm.storm.patch.fixes.PlayerHitPlayerPacketHitDamagePatch;
 import io.pzstorm.storm.patch.fixes.RefreshAnimSetsLockPatch;
+import io.pzstorm.storm.patch.fixes.RegionRebuildRoomLockPatch;
 import io.pzstorm.storm.patch.fixes.RequestDataManagerFixPatch;
 import io.pzstorm.storm.patch.fixes.SafehouseSpawnCenterFixPatch;
 import io.pzstorm.storm.patch.fixes.ServerCellRecalcCrashGuardPatch;
@@ -722,6 +724,8 @@ public class StormClassTransformers {
             registerTransformer(new GameClientStartClientRetryPatch());
             registerTransformer(new PlayerConnectWaitScreenPatch());
             registerTransformer(new WorldRegionToMetaGridFastContainsPatch());
+            registerTransformer(new RegionRebuildRoomLockPatch());
+            registerTransformer(new MetaGridRoomLockPatch());
             registerTransformer(new ImageDataCreateSteamAvatarLeakPatch());
         }
 
