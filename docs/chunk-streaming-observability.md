@@ -423,13 +423,14 @@ Honest gaps, with the reason each was left alone.
   straight ahead hydrated", not "is the neighbourhood hydrated".
 - ~~**Silent request loss.**~~ Now measured, as
   `storm_client_packet_suppressed_total{type="RequestZipList"}`. `PacketType.send` cancels the
-  packet when `MaxPacketsPerSecond` is exceeded, but `WorldStreamer.updateMain` has already added
-  the requests to `sentRequests` — the client believes it asked, and since 42.20.3 removed the
+  packet when `PacketsCache.validateRate` rejects it for exceeding the type's limit, but
+  `WorldStreamer.updateMain` has already added the requests to `sentRequests` — the client
+  believes it asked, and since 42.20.3 removed the
   client resend timer nothing ever retries them (the server never saw the request, so its
   `ChunkNotReady` timeout never arms). `PacketsCache` keeps a sliding one-second window and no
   cumulative count, so this needed a patch (`PacketLimitMetricsPatch`, exit-only advice on
-  `PacketsCache.isLimitExceeded`, gated on `GameClient.client` because only the client acts on the
-  result). Remaining caveat: it says a request was lost, not which chunks were in it.
+  `PacketsCache.validateRate`, gated on `GameClient.client` because the server calls it for
+  inbound packets). Remaining caveat: it says a request was lost, not which chunks were in it.
 
 ## Where the metrics live
 
