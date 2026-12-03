@@ -136,8 +136,8 @@ Two optional query parameters set the chunk's origin, which 42.23.0 uses to deci
 Without `modId` the chunk runs as trusted vanilla code. Guarded globals work and file I/O uses the legacy `Zomboid/Lua` folder. Pass `modId` when testing a mod's own code, so the test matches what the mod does in production. Leave it out for probes.
 
 ```bash
-curl -X POST --data-binary @AtfCasino_Sounds.lua \
-  'http://localhost:41798/reload?path=/repo/atf-casino/media/lua/client/AtfCasino/AtfCasino_Sounds.lua&modId=atf-casino'
+curl -X POST --data-binary @MyMod_Client.lua \
+  'http://localhost:41798/reload?path=/repo/my-mod/media/lua/client/MyMod/MyMod_Client.lua&modId=my-mod'
 ```
 
 Responses:
