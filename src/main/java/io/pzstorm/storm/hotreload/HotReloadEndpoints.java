@@ -7,11 +7,15 @@ import io.pzstorm.storm.http.HttpEndpoint;
 import io.pzstorm.storm.http.HttpRequestEvent;
 import io.pzstorm.storm.util.StormServerTaskQueue;
 import java.io.IOException;
+import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
+import se.krka.kahlua.vm.ChunkOrigin;
+import zombie.ZomboidFileSystem;
 import zombie.network.GameServer;
 
 /**
@@ -21,6 +25,9 @@ import zombie.network.GameServer;
  *
  * <ul>
  *   <li>{@code POST /reload} — runs the Lua source in the request body via {@link LuaHotReload}.
+ *       The optional query parameter {@code path} names the file the source came from, and {@code
+ *       modId} runs the chunk as that loaded mod. A response that applied a mod id carries {@link
+ *       #MOD_ID_HEADER}, so callers can tell an older Storm that ignored the parameter.
  *   <li>{@code POST /eval} — defines {@code EvalScript} from the raw {@code .class} bytes in the
  *       request body and runs it via {@link JavaEvalRunner}.
  * </ul>
@@ -36,6 +43,8 @@ public final class HotReloadEndpoints {
 
     public static final String ENABLED_PROPERTY = "storm.hotreload";
 
+    static final String MOD_ID_HEADER = "X-Storm-Lua-Mod-Id";
+
     private HotReloadEndpoints() {}
 
     @HttpEndpoint(path = "/reload", method = "POST")
@@ -45,7 +54,31 @@ public final class HotReloadEndpoints {
             event.send(400, "missing Lua source in request body");
             return;
         }
-        event.send(200, runMaybeOnMain(() -> LuaHotReload.run(luaSource)));
+        ChunkOrigin origin;
+        try {
+            origin =
+                    reloadOrigin(
+                            event.getQueryParams(),
+                            id -> ZomboidFileSystem.instance.getModDir(id) != null);
+        } catch (IllegalArgumentException e) {
+            event.send(400, e.getMessage());
+            return;
+        }
+        if (origin.modId() != null) {
+            event.setResponseHeader(MOD_ID_HEADER, origin.modId());
+        }
+        event.send(200, runMaybeOnMain(() -> LuaHotReload.run(luaSource, origin)));
+    }
+
+    static ChunkOrigin reloadOrigin(Map<String, String> params, Predicate<String> isLoadedMod) {
+        String modId = params.get("modId");
+        if (modId != null && modId.isBlank()) {
+            modId = null;
+        }
+        if (modId != null && !isLoadedMod.test(modId)) {
+            throw new IllegalArgumentException("unknown mod id: " + modId + " is not a loaded mod");
+        }
+        return LuaHotReload.origin(params.get("path"), modId);
     }
 
     @HttpEndpoint(path = "/eval", method = "POST")

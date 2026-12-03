@@ -126,12 +126,28 @@ curl -X POST --data-binary 'return "pong"' http://localhost:41798/reload
 # -> OK: pong
 ```
 
+Two optional query parameters set the chunk's origin, which 42.23.0 uses to decide who owns the code.
+
+| Parameter | Effect |
+|-----------|--------|
+| `path` | File the source came from. Its basename names the chunk in stack traces. Without it the chunk is named `storm-hotreload.lua`. |
+| `modId` | Runs the chunk as this loaded mod. Guarded globals such as `reloadLuaFile` throw `SecurityException`, `getFileReader`/`getFileWriter` use `Zomboid/mod_storage/<modId>/`, and `getModStorage()` works. Must name a loaded mod. |
+
+Without `modId` the chunk runs as trusted vanilla code. Guarded globals work and file I/O uses the legacy `Zomboid/Lua` folder. Pass `modId` when testing a mod's own code, so the test matches what the mod does in production. Leave it out for probes.
+
+```bash
+curl -X POST --data-binary @AtfCasino_Sounds.lua \
+  'http://localhost:41798/reload?path=/repo/atf-casino/media/lua/client/AtfCasino/AtfCasino_Sounds.lua&modId=atf-casino'
+```
+
 Responses:
 
 - `OK` — chunk ran, no return value.
 - `OK: <value>` — chunk returned a value.
 - `ERROR: <message>` — compilation or execution failed (HTTP `200`, body carries the Lua error).
-- `400` — empty request body.
+- `400` — empty request body, or `modId` is not a loaded mod.
+
+A response that applied `modId` carries the header `X-Storm-Lua-Mod-Id: <modId>`. Storm builds before 42.23.0 ignore both parameters and never send the header, so a caller can tell that its `modId` had no effect.
 
 ### `POST /eval` — Java
 
