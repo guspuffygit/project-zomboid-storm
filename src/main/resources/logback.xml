@@ -54,8 +54,8 @@
         <appender-ref ref="ASYNC_STORM"/>
     </root>
 
-    <logger name="Zomboid" level="${LOG_LEVEL:-INFO}" additivity="false">
-        <appender-ref ref="ASYNC_STORM"/>
+    <logger name="Zomboid" level="${LOG_LEVEL:-DEBUG}" additivity="false">
+        <appender-ref ref="ASYNC_DEBUG"/>
     </logger>
 
     <logger name="io.pzstorm.storm" level="${LOG_LEVEL:-INFO}" additivity="false">

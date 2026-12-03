@@ -18,7 +18,7 @@ script). All flags are opt-in unless noted.
 |------|---------|
 | `-Dstorm.server=true` | **Required.** Tells the bootstrap agent it is running on the dedicated-server JVM so it targets `GameServer`. Storm is a server-only framework — this is always set. |
 | `-DstormType=local` | Load Storm from `~/Zomboid/Workshop/storm` instead of the Steam workshop path. Local development only. |
-| `-DLOG_LEVEL=DEBUG` | Storm log verbosity (`TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`). Default `INFO`. |
+| `-DLOG_LEVEL=DEBUG` | Storm log verbosity (`TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`). Default `INFO`. Also caps the vanilla `DebugLog` lines mirrored into `storm/debug.log`, which default to `DEBUG`. |
 | `-Dstorm.http.port=<port>` | Start Storm's HTTP server on `<port>`. Required for inspection endpoints and developer hot-reload. Conventionally `41798` on the dedicated server. |
 | `-Dstorm.http.host=<address>` | Address Storm's HTTP server binds to. Defaults to `127.0.0.1`, so only the local machine can reach it. Set `0.0.0.0` to expose it, and only behind a firewall, because `/eval` and `/reload` run code with no auth. |
 | `-Dstorm.hotreload=true` | Register the `/reload` and `/eval` developer endpoints. See [Developer Hot-Reload Endpoints](http-api.md#developer-hot-reload-endpoints). **Local development only.** |

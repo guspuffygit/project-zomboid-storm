@@ -52,7 +52,9 @@ Logging conventions: `io.pzstorm.storm.logging.StormLogger.LOGGER` is the
 preconfigured SLF4J logger every Storm component uses; mods are expected to
 either grab it directly or attach their own `LoggerFactory.getLogger(...)`. Log
 output is routed to `~/Zomboid/Logs/storm/main.log` and `storm/debug.log` per
-the `-DLOG_LEVEL` flag.
+the `-DLOG_LEVEL` flag. `storm/debug.log` also carries every line vanilla
+`DebugLog` writes, under the `Zomboid` logger, so one file shows Storm and game
+output in order. `ZomboidLogger.addListener` observes the same lines from Java.
 
 ## Annotation surfaces
 

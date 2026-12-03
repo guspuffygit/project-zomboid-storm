@@ -2,7 +2,10 @@ package io.pzstorm.storm.event.lua;
 
 import io.pzstorm.storm.event.core.LuaEvent;
 
-/** Triggered after a floor layer is rendered. */
+/**
+ * Triggered after a floor layer is rendered in the dedicated server's {@code -gui} window. The game
+ * client's renderer never fires it.
+ */
 @SuppressWarnings({"WeakerAccess", "unused"})
 public class OnPostFloorLayerDrawEvent implements LuaEvent {
 
