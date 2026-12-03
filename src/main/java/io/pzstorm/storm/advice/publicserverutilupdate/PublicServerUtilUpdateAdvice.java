@@ -1,5 +1,6 @@
 package io.pzstorm.storm.advice.publicserverutilupdate;
 
+import io.pzstorm.storm.advice.publicserverutil.PublicServerListCalls;
 import io.pzstorm.storm.metrics.MainLoopStepTimings;
 import io.pzstorm.storm.metrics.PublicServerUtilUpdateMetrics;
 import net.bytebuddy.asm.Advice;
@@ -9,7 +10,7 @@ public class PublicServerUtilUpdateAdvice {
 
     @Advice.OnMethodEnter
     public static long onEnter() {
-        if (!GameServer.server) {
+        if (!GameServer.server || PublicServerListCalls.isRoundThread()) {
             return 0L;
         }
         return System.nanoTime();

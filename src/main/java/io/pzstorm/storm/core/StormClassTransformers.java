@@ -301,6 +301,7 @@ import io.pzstorm.storm.patch.performance.PlayerDownloadServerUpdatePatch;
 import io.pzstorm.storm.patch.performance.PolygonalMap2RemoveChunkPatch;
 import io.pzstorm.storm.patch.performance.PropertyContainerHasIdCachePatch;
 import io.pzstorm.storm.patch.performance.PropertyContainerHasStringIdCachePatch;
+import io.pzstorm.storm.patch.performance.PublicServerUtilOffMainThreadPatch;
 import io.pzstorm.storm.patch.performance.PublicServerUtilUpdatePatch;
 import io.pzstorm.storm.patch.performance.PublicServerUtilUpdatePlayerCountPatch;
 import io.pzstorm.storm.patch.performance.PuddleBatchChunkReusePatch;
@@ -904,6 +905,7 @@ public class StormClassTransformers {
             registerTransformer(new ImportantAreaManagerProcessPatch());
             registerTransformer(new ServerGUIUpdatePatch());
             registerTransformer(new PublicServerUtilUpdatePatch());
+            registerTransformer(new PublicServerUtilOffMainThreadPatch());
             registerTransformer(new SendWorldMapPlayerPositionPatch());
             registerTransformer(new LoginQueueUpdatePatch());
             registerTransformer(new ZipBackupOnPeriodPatch());

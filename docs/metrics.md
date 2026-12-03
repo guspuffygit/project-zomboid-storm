@@ -180,7 +180,7 @@ on it.
 | `pz_object_id_manager_check_save_data_call_duration_seconds` | `ObjectIDManagerCheckSaveDataAdvice` |
 | `pz_packet_validator_update_call_duration_seconds` | `PacketValidatorUpdateAdvice` |
 | `pz_player_download_server_update_call_duration_seconds` | `PlayerDownloadServerUpdateAdvice` |
-| `pz_public_server_util_update_call_duration_seconds` | `PublicServerUtilUpdateAdvice` |
+| `pz_public_server_util_update_call_duration_seconds` | `PublicServerUtilUpdateAdvice` (main-thread hand-off only; the round runs on `Storm-PublicServerList`) |
 | `pz_public_server_util_update_player_count_call_duration_seconds` | `PublicServerUtilUpdatePlayerCountAdvice` |
 | `pz_rcon_server_update_call_duration_seconds` | `RCONServerUpdateAdvice` |
 | `pz_safe_house_update_call_duration_seconds` | `SafeHouseUpdateAdvice` |

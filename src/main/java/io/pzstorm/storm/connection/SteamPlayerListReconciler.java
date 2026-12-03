@@ -81,8 +81,9 @@ import zombie.network.ServerOptions;
  * may be called from another thread (HTTP eval); it only flips a flag, and the handover work
  * happens on the next main-thread sweep.
  *
- * <p>Non-Steam servers need none of this: {@code PublicServerUtil} already reports {@code
- * getPlayerCount()} to the public server list, so the reconciler is inert without Steam mode.
+ * <p>The reconciler is inert without Steam mode. {@code PublicServerUtil} reports {@code
+ * getPlayerCount()} to PZ's own server list in both modes, but the Steam browser and A2S read the
+ * Steam user list.
  *
  * <p>Rollback lever: {@code -Dstorm.steam.advertisePipelinePlayers=false}.
  */
