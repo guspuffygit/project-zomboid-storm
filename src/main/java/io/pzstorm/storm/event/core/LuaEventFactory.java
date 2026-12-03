@@ -124,7 +124,6 @@ public class LuaEventFactory {
                             OnMainMenuEnterEvent.class,
                             OnPreMapLoadEvent.class,
                             OnPostFloorSquareDrawEvent.class,
-                            OnPostFloorLayerDrawEvent.class,
                             OnPostTilesSquareDrawEvent.class,
                             OnPostTileDrawEvent.class,
                             OnPostWallSquareDrawEvent.class,
