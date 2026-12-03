@@ -398,7 +398,10 @@ enables Storm-core client Java features:
   server's own copies are what the client checksums and loads; the pins are
   re-applied at every `loadMods` entry because connect-time `Reset()` clears
   the map. Server mods living outside workshop items (manual installs, staged
-  dev folders) still resolve vanilla. If a pin had to *override* a boot-time
+  dev folders) still resolve vanilla. Vanilla's `validatePrefix` rejects a mod
+  dir outside the mod folder list (42.23.0 runs it in the `ChooseGameInfo.Mod`
+  constructor), so a pinned dir that Steam's installed-item list left out is
+  appended to that list and the cached prefix list is reset. If a pin had to *override* a boot-time
   resolution, the connect-time fast ResetLua declines and the vanilla reload
   rebuilds from the corrected dirs. Fails soft: any error leaves vanilla
   resolution untouched.

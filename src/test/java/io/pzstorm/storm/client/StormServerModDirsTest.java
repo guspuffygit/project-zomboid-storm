@@ -1,16 +1,22 @@
 package io.pzstorm.storm.client;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import zombie.ZomboidFileSystem;
 
 class StormServerModDirsTest {
 
@@ -125,5 +131,43 @@ class StormServerModDirsTest {
         Path bare = tmp.resolve("333");
         Files.createDirectories(bare);
         assertTrue(StormServerModDirs.scanItems(List.of(bare)).isEmpty());
+    }
+
+    @Test
+    void pinnedDirOutsideModFoldersPassesThePrefixCheckOnceAdmitted() throws Exception {
+        Path listed = modDir(tmp.resolve("steam/111"), "Listed", "common", "id=Listed");
+        Path omitted = modDir(tmp.resolve("steam/222"), "Omitted", "common", "id=Omitted");
+        List<String> modFolders = new ArrayList<>(List.of(listed.toString()));
+        ZomboidFileSystem fs = ZomboidFileSystem.instance;
+        Object savedFolders = field("modFolders").get(fs);
+        Object savedCache = field("cacheDir").get(fs);
+        File savedBase = fs.base.absoluteFile;
+        try {
+            field("modFolders").set(fs, modFolders);
+            field("cacheDir").set(fs, tmp.resolve("cache").toFile());
+            fs.base.absoluteFile = tmp.resolve("game").toFile();
+            assertThrows(
+                    IllegalArgumentException.class, () -> fs.validatePrefix(omitted.toString()));
+
+            int added =
+                    StormServerModDirs.admitPinnedFolders(
+                            List.of(listed.toString(), omitted.toString()));
+
+            assertEquals(1, added);
+            assertEquals(List.of(listed.toString(), omitted.toString()), modFolders);
+            assertDoesNotThrow(() -> fs.validatePrefix(omitted.toString()));
+            assertEquals(0, StormServerModDirs.admitPinnedFolders(List.of(omitted.toString())));
+        } finally {
+            field("modFolders").set(fs, savedFolders);
+            field("cacheDir").set(fs, savedCache);
+            fs.base.absoluteFile = savedBase;
+            ((zombie.util.ResettableLazyValue<?>) field("allowedPrefixes").get(fs)).reset();
+        }
+    }
+
+    private static Field field(String name) throws NoSuchFieldException {
+        Field field = ZomboidFileSystem.class.getDeclaredField(name);
+        field.setAccessible(true);
+        return field;
     }
 }

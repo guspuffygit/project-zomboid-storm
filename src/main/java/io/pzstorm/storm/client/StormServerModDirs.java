@@ -13,6 +13,7 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -23,6 +24,7 @@ import zombie.core.znet.SteamWorkshop;
 import zombie.gameStates.ChooseGameInfo;
 import zombie.gameStates.ConnectToServerState;
 import zombie.network.GameClient;
+import zombie.util.ResettableLazyValue;
 
 /**
  * Pins every server-required mod id to the copy inside the <i>server's own</i> workshop items,
@@ -44,6 +46,11 @@ import zombie.network.GameClient;
  * order, and force-writes {@code modIdToDir} so the server's copies win. Re-applied on every {@code
  * OnLoadModsEvent} (fired at {@code loadMods(List)} entry) because connect-time {@code
  * ZomboidFileSystem.Reset()} clears the map and nulls the folder list.
+ *
+ * <p>Vanilla's {@code validatePrefix} rejects any mod dir outside {@code modFolders}, the cache dir
+ * and the game dir, and the {@code ChooseGameInfo.Mod} constructor runs that check. Every pinned
+ * dir therefore also goes into {@code modFolders}, and the cached prefix list is rebuilt; see
+ * {@link #admitPinnedFolders}.
  *
  * <p>Mods the server requires that live outside its workshop items (Zomboid/mods installs, staged
  * dev folders, translation mods) are untouched — they still resolve through the vanilla walk.
@@ -267,6 +274,7 @@ public final class StormServerModDirs {
      */
     private static void apply(Map<String, String> dirs) throws ReflectiveOperationException {
         hoistServerItemFolders();
+        admitPinnedFolders(dirs.values());
         clearModCaches();
         Field mapField = ZomboidFileSystem.class.getDeclaredField("modIdToDir");
         mapField.setAccessible(true);
@@ -326,7 +334,6 @@ public final class StormServerModDirs {
         }
         List<Path> installedRoots = installedItemRoots();
         if (installedRoots.isEmpty()) {
-            seedServerModFolders(modFolders);
             return;
         }
         List<Path> serverRoots = new ArrayList<>();
@@ -361,30 +368,52 @@ public final class StormServerModDirs {
     }
 
     /**
-     * {@code SteamWorkshop.GetInstalledItemFolders()} came back empty, so vanilla's folder walk
-     * holds no Steam-installed mod at all: the boot walk failed on the server's first mod, and only
-     * the pins make connect-time resolution work. Seen on a client with ~275 subscribed items whose
-     * game also crashed natively inside that call. Appending the server's mod folders is what
-     * {@code getAllModFoldersAux} would have added for those items, so every consumer that walks
-     * {@code getAllModFolders} (duplicate-id tie-break, Lua dir walks) sees the same copies the
-     * pins name.
+     * Appends every pinned dir that no {@code modFolders} entry covers, then drops vanilla's cached
+     * {@code allowedPrefixes} so the next {@code validatePrefix} sees them.
+     *
+     * <p>A pinned dir is missing from {@code modFolders} when Steam's installed-item list leaves
+     * out a server item. On one client with ~275 subscribed items the list came back empty and the
+     * game also crashed natively inside that call. Without the dir in the list, {@code
+     * validatePrefix} throws {@code Invalid prefix found} when {@code loadMod} builds the {@code
+     * Mod}, and the join stops. The prefix list is reset even when nothing was appended, because a
+     * check that ran between {@code ZomboidFileSystem.Reset()} and this re-pin cached a list
+     * without the dirs appended last time. {@code resetModFolders()} would also null {@code
+     * modFolders} and drop the appended dirs, so only the prefix cache is reset.
+     *
+     * @return how many dirs were appended
      */
-    private static void seedServerModFolders(List<String> modFolders) {
+    static int admitPinnedFolders(Collection<String> pinnedDirs)
+            throws ReflectiveOperationException {
+        ZomboidFileSystem.instance.getAllModFolders(new ArrayList<>());
+        Field foldersField = ZomboidFileSystem.class.getDeclaredField("modFolders");
+        foldersField.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        List<String> modFolders = (List<String>) foldersField.get(ZomboidFileSystem.instance);
         int added = 0;
-        for (String modDir : serverModDirs.values()) {
-            if (!modFolders.contains(modDir)) {
-                modFolders.add(modDir);
-                added++;
+        if (modFolders != null) {
+            List<Path> covered = new ArrayList<>();
+            for (String folder : modFolders) {
+                covered.add(normalize(folder));
+            }
+            for (String dir : pinnedDirs) {
+                Path path = normalize(dir);
+                if (!isUnder(path, covered)) {
+                    modFolders.add(dir);
+                    covered.add(path);
+                    added++;
+                }
             }
         }
-        if (added == 0) {
-            return;
+        Field prefixesField = ZomboidFileSystem.class.getDeclaredField("allowedPrefixes");
+        prefixesField.setAccessible(true);
+        ((ResettableLazyValue<?>) prefixesField.get(ZomboidFileSystem.instance)).reset();
+        if (added > 0) {
+            LOGGER.warn(
+                    "Steam's installed-item list omits {} server mod folder(s); added them to the"
+                            + " mod folder list so vanilla accepts them",
+                    added);
         }
-        LOGGER.warn(
-                "Steam reported no installed workshop item folders — vanilla cannot see any"
-                        + " workshop mod on this client; seeded {} server mod folder(s) from the"
-                        + " server's own items instead",
-                added);
+        return added;
     }
 
     /** Install roots of every subscribed workshop item, normalized for prefix tests. */
