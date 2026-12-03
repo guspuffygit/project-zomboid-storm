@@ -355,13 +355,15 @@ public class StormLauncher {
                 }
 
                 try {
-                    classLoader
-                            .loadClass("io.pzstorm.storm.client.StormTcpChannel")
-                            .getDeclaredMethod("start")
-                            .invoke(null);
+                    eventDispatcher
+                            .getDeclaredMethod("registerEventHandler", Class.class)
+                            .invoke(
+                                    null,
+                                    classLoader.loadClass(
+                                            "io.pzstorm.storm.client.StormTcpChannel"));
                 } catch (Throwable t) {
                     // a broken TCP channel just means UDP-only; never take the client down
-                    LOGGER.error("Failed to start Storm TCP channel", t);
+                    LOGGER.error("Failed to register Storm TCP channel", t);
                 }
 
                 try {

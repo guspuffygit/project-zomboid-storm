@@ -58,7 +58,7 @@ gameplay traffic. Nothing else.
 
 ## Session model
 
-The client's `StormTcpChannel` watcher thread polls for
+The client's `StormTcpChannel` watcher thread starts on `OnGameBoot` and polls for
 `GameClient.connection != null`, then dials TCP on the same `host:port` it just
 dialed over UDP and posts `/storm/handshake`. The reply carries a session token
 that authenticates every later request in the `X-Storm-Session` header.
@@ -333,10 +333,4 @@ when the game version bumps.
 | `ClientPlayerDB.clientLoadNetworkPlayer`, `GameClient.GameLoadingRequestData` | Profile and payload fast paths |
 | `GameClient.playerConnectSent`, `GameClient.ip` / `port` / `connection` | Phase gate and dial target |
 | `UdpEngine.getClientSteamID`, `UdpConnection.connectionTimestamp` | Pre-login binding |
-| `RandAbstract`'s `Random` field | RNG gate before touching `GameClient` (located by type, not name) |
 | `FileSystemImpl` private task queues | Watchdog stall dump (reflective, degrades to a note) |
-
-One class-init trap in tests: constructing a `UdpConnection` class-initializes
-`PacketType` → `AntiCheat` → `ServerOptions`, which draws from the game RNG.
-Seed it with `RandStandard.INSTANCE.init()` in `@BeforeAll` or every test in the
-class fails with `ExceptionInInitializerError`.

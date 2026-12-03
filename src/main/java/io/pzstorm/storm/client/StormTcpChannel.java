@@ -5,16 +5,14 @@ import static io.pzstorm.storm.logging.StormLogger.LOGGER;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.pzstorm.storm.core.StormVersion;
-import java.lang.reflect.Field;
+import io.pzstorm.storm.event.core.SubscribeEvent;
+import io.pzstorm.storm.event.lua.OnGameBootEvent;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
-import java.util.Random;
 import org.jetbrains.annotations.Nullable;
-import zombie.core.random.RandAbstract;
-import zombie.core.random.RandStandard;
 import zombie.core.znet.SteamUser;
 import zombie.network.GameClient;
 
@@ -25,10 +23,13 @@ import zombie.network.GameClient;
  * performs {@code POST /storm/handshake}, marking this client as a Storm connection on the server
  * and obtaining the session token that authenticates all further game-port requests.
  *
- * <p>Polling instead of event hooks is deliberate: the handshake must run during early connect,
- * before the Lua VM (and therefore the Lua event bridge) is loaded, and a poll every {@value
- * #POLL_INTERVAL_MILLIS}ms costs nothing. Everything here fails soft — a server without Storm, with
- * the game-port server disabled, or with TCP unforwarded leaves the client on plain UDP.
+ * <p>The watcher starts on {@code OnGameBoot}, on the main thread after vanilla's own startup, so
+ * its first read of {@link GameClient} never races the main thread through class initialization.
+ * Until then {@link #mayEstablish()} is false and logins stay on UDP. Polling instead of event
+ * hooks is deliberate: the handshake must run during early connect, before the Lua VM (and
+ * therefore the Lua event bridge) is loaded, and a poll every {@value #POLL_INTERVAL_MILLIS}ms
+ * costs nothing. Everything here fails soft — a server without Storm, with the game-port server
+ * disabled, or with TCP unforwarded leaves the client on plain UDP.
  *
  * <p>The server binds the handshake either to the connection whose LoginPacket it already processed
  * or, before that, to the one pre-login RakNet connection from this IP (and steamId, in Steam
@@ -107,7 +108,12 @@ public final class StormTcpChannel {
 
     private StormTcpChannel() {}
 
-    /** Idempotently start the watcher thread. Called from StormLauncher on client JVMs. */
+    @SubscribeEvent
+    public static void onGameBoot(OnGameBootEvent event) {
+        start();
+    }
+
+    /** Idempotently start the watcher thread. */
     public static synchronized void start() {
         if (watcher != null) {
             return;
@@ -162,9 +168,6 @@ public final class StormTcpChannel {
     }
 
     private static void watch() {
-        if (!awaitGameRngInit()) {
-            return;
-        }
         boolean wasConnected = false;
         Budget budget = newBudget();
         boolean gaveUp = false;
@@ -232,45 +235,6 @@ public final class StormTcpChannel {
             StormLoginOverTcp.onSessionEstablished();
         }
         StormLoginOverTcp.tick(nowMillis);
-    }
-
-    /**
-     * Block until the game main thread has initialized its RNG — the first thing {@code
-     * MainScreenState.main} does. Reading {@link GameClient#connection} any earlier
-     * class-initializes {@link GameClient} on this thread, and its static initializer draws from
-     * the RNG (via ServerOptions defaults): losing that race throws inside {@code
-     * GameClient.<clinit>}, which poisons the class for the whole JVM and crashes the client at its
-     * first debug print (vanilla touches GameClient right after RNG init). The RNG field is located
-     * by type rather than name so a decompiler rename can't silently break the gate.
-     *
-     * @return false if the channel must stay off (interrupted, or no RNG field after a game
-     *     update); the client then simply stays on plain UDP.
-     */
-    static boolean awaitGameRngInit() {
-        Field randField = null;
-        for (Field field : RandAbstract.class.getDeclaredFields()) {
-            if (field.getType() == Random.class) {
-                randField = field;
-                break;
-            }
-        }
-        if (randField == null) {
-            LOGGER.error("Storm TCP channel disabled: no RNG field on RandAbstract to gate on");
-            return false;
-        }
-        randField.setAccessible(true);
-        try {
-            while (randField.get(RandStandard.INSTANCE) == null) {
-                Thread.sleep(POLL_INTERVAL_MILLIS);
-            }
-            return true;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return false;
-        } catch (Throwable t) {
-            LOGGER.error("Storm TCP channel disabled: cannot read game RNG state", t);
-            return false;
-        }
     }
 
     private static Budget newBudget() {
