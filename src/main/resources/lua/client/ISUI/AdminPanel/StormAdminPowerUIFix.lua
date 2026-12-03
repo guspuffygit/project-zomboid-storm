@@ -5,8 +5,8 @@
 -- players through the Storm core self-update channel without a workshop publish.
 --
 -- Stops the Admin Powers panel from reverting checkboxes while you edit them. Vanilla
--- applies tickbox changes only on Save, but every incoming ExtraInfoPacket (the server
--- re-syncs extra info for any player, not just yours) triggers the RefreshCheats event,
+-- applies tickbox changes only on Save, but every incoming Cheats or ExtraInfo packet (the
+-- server re-syncs cheats for any player, not just yours) triggers the RefreshCheats event,
 -- and ISAdminPanelUI.OnRoleUpdated responds by calling ISAdminPowerUI:updateAdminPower()
 -- -- which clears both tickboxes and rebuilds them from the player's live state. Any tick
 -- you haven't saved yet is wiped, so boxes visibly untick themselves under the cursor on

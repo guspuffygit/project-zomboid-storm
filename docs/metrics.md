@@ -1113,7 +1113,7 @@ Metrics that measure Storm's own caches / framework code, not PZ behavior.
 
 #### Packet dispatch
 
-`PacketEventDispatcher` activity. `packet` label is the packet's simple class name, bounded by `SUPPORTED_PACKETS` (~120 entries). The typed-event counter exposes the effectiveness of the constructor cache + `NO_TYPED_EVENT` short-circuit.
+`PacketEventDispatcher` activity. `packet` label is the packet's simple class name, bounded by `SUPPORTED_PACKETS` (~140 entries). The typed-event counter exposes the effectiveness of the constructor cache + `NO_TYPED_EVENT` short-circuit.
 
 | Name | Type | Labels | What |
 |------|------|--------|------|

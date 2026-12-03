@@ -133,11 +133,14 @@ option is off by default.
 In addition to the raw `OnPacketReceivedEvent`, nearly every patched packet has
 a typed subclass under `io.pzstorm.storm.event.packet.*` (e.g.
 `ItemTransactionPacketEvent`, `EquipPacketEvent`, `NetTimedActionPacketEvent`,
-`HitCharacterEvent`, `PlaySoundPacketEvent`, ~134 in total). Typed events
+`HitCharacterEvent`, `PlaySoundPacketEvent`, ~140 in total). Typed events
 resolve by the packet's *runtime* class simple name, so the movement-rate base
 packets (`PlayerPacket`, `AnimalUpdatePacket`, `VehiclePhysicsPacket`) have no
 typed event — their wire types are the Reliable/Unreliable subclasses; use
-`@OnPacketReceived("PlayerPacketReliable")` etc. to observe those. Subscribe with
+`@OnPacketReceived("PlayerPacketReliable")` etc. to observe those. A client's
+cheat toggles (god mode, noclip, invisible and the rest) arrive as
+`CheatsPacketEvent`. `ExtraInfoPacket` has gone only from server to client since
+42.23.0, so it has no event. Subscribe with
 `@SubscribeEvent` on the typed class to get a strongly-typed `getPacket()`,
 field-cache helpers, and a `capturePreState()` hook for snapshotting state
 before the packet's `processServer` mutates it. Typed events add no other

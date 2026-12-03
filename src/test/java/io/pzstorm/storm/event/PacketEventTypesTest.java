@@ -4,12 +4,14 @@ import io.pzstorm.storm.UnitTest;
 import io.pzstorm.storm.event.core.PacketEventDispatcher;
 import io.pzstorm.storm.event.packet.PacketEvent;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import zombie.core.raknet.UdpConnection;
+import zombie.network.PacketSetting;
 
 /**
  * Verifies that every packet class listed in {@link PacketEventDispatcher#SUPPORTED_PACKETS} has a
@@ -54,6 +56,43 @@ class PacketEventTypesTest implements UnitTest {
                         + missing.size()
                         + " packet(s):\n"
                         + String.join("\n", missing));
+    }
+
+    /**
+     * PacketReceivedPatch advises {@code processServer} declared on each listed class. A packet
+     * that loses that method, or stops being server-handled, matches nothing and its typed event
+     * never fires. Base packets take their handling type from the wire subclasses, so only their
+     * method is checked.
+     */
+    @Test
+    void allSupportedPacketsShouldBeReceivedByTheServer() throws ClassNotFoundException {
+        List<String> invalid = new ArrayList<>();
+        ClassLoader loader = getClass().getClassLoader();
+
+        for (String fqcn : PacketEventDispatcher.SUPPORTED_PACKETS) {
+            Class<?> packetClass = Class.forName(fqcn, false, loader);
+            boolean declaresProcessServer = false;
+            for (Method method : packetClass.getDeclaredMethods()) {
+                if (method.getName().equals("processServer")) {
+                    declaresProcessServer = true;
+                    break;
+                }
+            }
+            if (!declaresProcessServer) {
+                invalid.add(fqcn + " declares no processServer");
+            }
+            if (BASE_PACKETS_WITHOUT_TYPED_EVENT.contains(fqcn)) {
+                continue;
+            }
+            PacketSetting setting = packetClass.getAnnotation(PacketSetting.class);
+            if (setting != null && (setting.handlingType() & 1) == 0) {
+                invalid.add(fqcn + " has handlingType " + setting.handlingType());
+            }
+        }
+
+        Assertions.assertTrue(
+                invalid.isEmpty(),
+                "Packets the server never processes:\n" + String.join("\n", invalid));
     }
 
     @Test
