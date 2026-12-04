@@ -42,7 +42,7 @@ session.
 | Stage | Vanilla transport | Storm endpoint | Gate |
 |---|---|---|---|
 | Session bind | — | `POST /storm/handshake` | none (binds by steamId + source IP) |
-| Login + ConnectionDetails | `LoginPacket` → `ConnectionDetails` as `PartData` frames | `POST /storm/game/login` | none (the packet assigns the role) |
+| Login + ConnectionDetails | `LoginPacket` → `ConnectionDetails` as `PartData` frames | `POST /storm/game/login/v2` (gzip), `POST /storm/game/login` | none (the packet assigns the role) |
 | Login queue request / grant / done | `LoginQueueRequest`, `ConnectionImmediate`/`PlaceInQueue`, `LoginQueueDone` | `POST`/`GET /storm/game/login-queue`, `POST …/done` | `LoginOnServer` |
 | Lua / script / anim checksum | `ChecksumPacket` round trips | `POST /storm/game/checksum` | `LoginOnServer` |
 | Bulk payloads (outfits, zombie descriptors, radio, world map) | `RequestDataPacket` + `PartData` | `GET /storm/game/request-data?id=…` | `LoginOnServer` |
@@ -148,11 +148,16 @@ rather than wedging the pool.
 ### Login over TCP
 
 The client holds the Login at `PacketType.send`, waits up to 2 s for the
-handshake, and posts to `/storm/game/login` with 2 attempts of 4 s each. The
-server runs the vanilla parse and `processServer` on the main thread inside a
+handshake, and posts to `/storm/game/login/v2` with 2 attempts of 4 s each. A
+server without v2 answers 404, and the client moves to `/storm/game/login`
+without spending an attempt. The server runs the vanilla parse and `processServer` on the main thread inside a
 divert scope over all packet types, and returns everything vanilla answered with
 as `[short id][int len][bytes]…`. `ConnectionDetails`, normally ACK-driven
-`PartData` frames, collapses to one synthetic `FullData` frame. The client feeds
+`PartData` frames, collapses to one synthetic `FullData` frame. v2 gzips the
+frame stream (about 2.7 MB raw on ATF) and labels it
+`application/x-pzstorm-login-frames+gzip` with no `Content-Encoding`, so the
+JDK client passes the bytes through and Storm gunzips them, capped at 64 MB.
+v1 sends the same frames raw as `application/octet-stream`. The client feeds
 the frames through `GameClient.addIncoming` on the main thread from `OnFETick`.
 
 Three guards make the post idempotent, because vanilla's `processServer` is not.
@@ -161,8 +166,17 @@ Three guards make the post idempotent, because vanilla's `processServer` is not.
   joins instead of duplicating.
 - A short-lived reply cache keyed by GUID but honored only for the instance that
   produced it, so a reconnect on the same GUID cannot receive a stale reply.
-- `LoginPacketDuplicateGuardPatch` (server) drops a second Login on an already
-  logged-in connection, which makes a TCP-then-UDP retry harmless.
+- `LoginPacketDuplicateGuardPatch` (server) keeps vanilla from running a second
+  Login on an already logged-in connection.
+
+The server logs in the connection before it writes the reply, so a response
+lost after the headers leaves it logged in while the client has nothing. The
+client's UDP fallback Login then reaches the duplicate guard. When the reply
+cache still holds a reply for that same `UdpConnection`, the guard sends it
+over UDP once, in the original order, and evicts it. A `ConnectionDetails`
+`FullData` of 1 KB or more goes back through `RequestDataManager`'s ACK-paced
+`PartData` transfer, exactly as vanilla would have sent it. Any other repeat
+Login is dropped with a warning.
 
 ### Chunk diversion invariants
 

@@ -3,6 +3,7 @@ package io.pzstorm.storm.client;
 import static io.pzstorm.storm.logging.StormLogger.LOGGER;
 
 import io.pzstorm.storm.connection.StormPacketDivert;
+import io.pzstorm.storm.connection.StormTcpLogin;
 import io.pzstorm.storm.event.core.SubscribeEvent;
 import io.pzstorm.storm.event.lua.OnFETickEvent;
 import java.io.DataInputStream;
@@ -13,6 +14,7 @@ import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.zip.GZIPInputStream;
 import org.jetbrains.annotations.Nullable;
 import zombie.Lua.LuaEventManager;
 import zombie.core.network.ByteBufferReader;
@@ -25,13 +27,15 @@ import zombie.network.packets.service.AccessDeniedPacket;
  * Client half of LoginPacket over the game-port TCP channel. Vanilla fires the Login once over UDP
  * from {@code UdpEngine.connected()} with no retry; if that datagram is lost the client sits on
  * "Connecting…" until the server reaps it. Here the packet is held at {@code PacketType.send} while
- * the TCP handshake completes, posted to {@code POST /storm/game/login} with retries, and the
+ * the TCP handshake completes, posted to {@code POST /storm/game/login/v2} with retries, and the
  * frames the server answered with are fed into {@link GameClient#addIncoming} on the main thread
- * exactly as if they had arrived over UDP.
+ * exactly as if they had arrived over UDP. v2 answers gzip-compressed frames; a server without it
+ * answers 404 and the post moves to {@code /storm/game/login}, which answers them raw.
  *
  * <p>Every failure releases the held packet over UDP, so the worst case is vanilla's own behaviour
- * delayed by at most {@link #FALLBACK_DEADLINE_MILLIS}. The server drops a second Login on a
- * connection that already logged in, which makes a TCP-then-UDP retry harmless.
+ * delayed by at most {@link #FALLBACK_DEADLINE_MILLIS}. The server never runs vanilla's login
+ * twice. A UDP Login on a connection whose TCP post already logged in gets the cached reply over
+ * UDP instead, so a TCP-then-UDP retry still delivers the reply exactly once.
  *
  * <p>Threads: {@link #wantsLogin}/{@link #hold} run on whichever thread vanilla sends the Login
  * (RakNet's receive thread), {@link #onSessionEstablished}/{@link #tick} on the channel watcher,
@@ -44,6 +48,10 @@ public final class StormLoginOverTcp {
     static final long FALLBACK_DEADLINE_MILLIS = 8_000;
     static final int MAX_POST_ATTEMPTS = 2;
     static final String PATH = "/storm/game/login";
+    static final String PATH_V2 = "/storm/game/login/v2";
+
+    /** ConnectionDetails is capped at vanilla's 50 MB large-file buffer; the rest is small. */
+    static final int MAX_REPLY_BYTES = 64 * 1024 * 1024;
 
     /** One packet from the server's login reply: the vanilla id and body after the header. */
     record Frame(short id, byte[] payload) {}
@@ -100,9 +108,10 @@ public final class StormLoginOverTcp {
         }
         List<Frame> frames = null;
         String failure = "no attempts";
+        String path = PATH_V2;
         for (int attempt = 1; attempt <= MAX_POST_ATTEMPTS && frames == null; attempt++) {
             try {
-                HttpRequest.Builder builder = StormTcpChannel.authenticatedRequest(PATH);
+                HttpRequest.Builder builder = StormTcpChannel.authenticatedRequest(path);
                 if (builder == null) {
                     failure = "session dropped";
                     break;
@@ -113,8 +122,12 @@ public final class StormLoginOverTcp {
                                         .POST(HttpRequest.BodyPublishers.ofByteArray(payload))
                                         .build());
                 int status = response.statusCode();
-                if (status == 200) {
-                    frames = decode(response.body());
+                if (status == 404 && path.equals(PATH_V2)) {
+                    LOGGER.info("Server has no {}; posting the login to {}", PATH_V2, PATH);
+                    path = PATH;
+                    attempt--;
+                } else if (status == 200) {
+                    frames = decode(replyBody(response));
                 } else if (status == 409) {
                     // The server already ran this login (an earlier post landed); its reply
                     // comes over UDP as usual, so there is nothing left to deliver.
@@ -284,6 +297,29 @@ public final class StormLoginOverTcp {
     static final class MalformedReplyException extends IOException {
         MalformedReplyException(String message) {
             super(message);
+        }
+    }
+
+    /** The framed reply, gunzipped when the server labelled it as gzip. */
+    static byte[] replyBody(HttpResponse<byte[]> response) throws MalformedReplyException {
+        String type = response.headers().firstValue("Content-Type").orElse("");
+        if (!type.startsWith(StormTcpLogin.GZIP_FRAMES_CONTENT_TYPE)) {
+            return response.body();
+        }
+        return gunzip(response.body());
+    }
+
+    static byte[] gunzip(byte[] body) throws MalformedReplyException {
+        try (GZIPInputStream in = new GZIPInputStream(new java.io.ByteArrayInputStream(body))) {
+            byte[] out = in.readNBytes(MAX_REPLY_BYTES + 1);
+            if (out.length > MAX_REPLY_BYTES) {
+                throw new MalformedReplyException("gzip reply over " + MAX_REPLY_BYTES + " bytes");
+            }
+            return out;
+        } catch (MalformedReplyException e) {
+            throw e;
+        } catch (IOException e) {
+            throw new MalformedReplyException("bad gzip reply: " + e.getMessage());
         }
     }
 

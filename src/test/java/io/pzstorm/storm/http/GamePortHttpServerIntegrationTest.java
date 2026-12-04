@@ -243,6 +243,14 @@ class GamePortHttpServerIntegrationTest implements IntegrationTest {
     }
 
     @Test
+    void loginV2WithoutSessionIsUnauthorized() throws Exception {
+        HttpResponse<String> response =
+                postBytes(GamePortHttpServer.getPort(), "/storm/game/login/v2", new byte[16]);
+
+        Assertions.assertEquals(401, response.statusCode());
+    }
+
+    @Test
     void clientEventWithoutSessionIsUnauthorized() throws Exception {
         HttpResponse<String> response =
                 postJson(

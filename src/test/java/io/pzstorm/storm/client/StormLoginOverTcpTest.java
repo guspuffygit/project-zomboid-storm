@@ -5,13 +5,20 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
 import io.pzstorm.storm.UnitTest;
+import io.pzstorm.storm.connection.StormTcpLogin;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.lang.reflect.Field;
 import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.zip.GZIPOutputStream;
 import org.junit.jupiter.api.Test;
 
 class StormLoginOverTcpTest implements UnitTest {
@@ -57,18 +64,128 @@ class StormLoginOverTcpTest implements UnitTest {
                 });
     }
 
+    /** A frame stream holding one frame of {@code length} bytes. */
+    private static byte[] oneFrame(short id, int length) {
+        ByteBuffer buffer = ByteBuffer.allocate(6 + length);
+        buffer.putShort(id).putInt(length);
+        for (int i = 0; i < length; i++) {
+            buffer.put((byte) i);
+        }
+        return buffer.array();
+    }
+
+    private static byte[] gzip(byte[] bytes) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (GZIPOutputStream gz = new GZIPOutputStream(out)) {
+            gz.write(bytes);
+        }
+        return out.toByteArray();
+    }
+
+    private static void respond(HttpExchange exchange, int status, String type, byte[] body)
+            throws IOException {
+        exchange.getRequestBody().readAllBytes();
+        if (type != null) {
+            exchange.getResponseHeaders().set("Content-Type", type);
+        }
+        exchange.sendResponseHeaders(status, body.length == 0 ? -1 : body.length);
+        exchange.getResponseBody().write(body);
+        exchange.close();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<StormLoginOverTcp.Frame> pendingFrames() throws Exception {
+        Field field = StormLoginOverTcp.class.getDeclaredField("pendingFrames");
+        field.setAccessible(true);
+        return (List<StormLoginOverTcp.Frame>) field.get(null);
+    }
+
+    @Test
+    void gzipReplyFromV2IsGunzippedAndDecoded() throws Exception {
+        byte[] frames = oneFrame((short) 7, 300_000);
+        List<String> paths = new CopyOnWriteArrayList<>();
+        withHandler(
+                exchange -> {
+                    paths.add(exchange.getRequestURI().getPath());
+                    respond(exchange, 200, StormTcpLogin.GZIP_FRAMES_CONTENT_TYPE, gzip(frames));
+                },
+                () -> {
+                    StormLoginOverTcp.hold(null, new byte[] {1, 2, 3});
+                    StormTcpChannel.pollLogin(System.currentTimeMillis());
+
+                    assertEquals(List.of(StormLoginOverTcp.PATH_V2), paths);
+                    List<StormLoginOverTcp.Frame> pending = uncheck(() -> pendingFrames());
+                    assertEquals(1, pending.size());
+                    assertEquals(7, pending.get(0).id());
+                    assertEquals(300_000, pending.get(0).payload().length);
+                });
+    }
+
+    @Test
+    void serverWithoutV2Gets404AndTheLoginMovesToV1() throws Exception {
+        byte[] frames = oneFrame((short) 9, 4);
+        List<String> paths = new CopyOnWriteArrayList<>();
+        withHandler(
+                exchange -> {
+                    String path = exchange.getRequestURI().getPath();
+                    paths.add(path);
+                    if (path.equals(StormLoginOverTcp.PATH_V2)) {
+                        respond(exchange, 404, null, new byte[0]);
+                    } else {
+                        respond(exchange, 200, "application/octet-stream", frames);
+                    }
+                },
+                () -> {
+                    StormLoginOverTcp.hold(null, new byte[] {1, 2, 3});
+                    StormTcpChannel.pollLogin(System.currentTimeMillis());
+
+                    assertEquals(List.of(StormLoginOverTcp.PATH_V2, StormLoginOverTcp.PATH), paths);
+                    List<StormLoginOverTcp.Frame> pending = uncheck(() -> pendingFrames());
+                    assertEquals(1, pending.size());
+                    assertEquals(9, pending.get(0).id());
+                });
+    }
+
+    @Test
+    void gunzipRejectsCorruptAndOversizedReplies() throws Exception {
+        assertThrows(
+                StormLoginOverTcp.MalformedReplyException.class,
+                () -> StormLoginOverTcp.gunzip(new byte[] {1, 2, 3}));
+
+        byte[] bomb = gzip(new byte[StormLoginOverTcp.MAX_REPLY_BYTES + 1]);
+        assertThrows(
+                StormLoginOverTcp.MalformedReplyException.class,
+                () -> StormLoginOverTcp.gunzip(bomb));
+
+        byte[] frames = oneFrame((short) 3, 10);
+        assertArrayEquals(frames, StormLoginOverTcp.gunzip(gzip(frames)));
+    }
+
+    private interface ThrowingSupplier<T> {
+        T get() throws Exception;
+    }
+
+    private static <T> T uncheck(ThrowingSupplier<T> supplier) {
+        try {
+            return supplier.get();
+        } catch (Exception e) {
+            throw new AssertionError(e);
+        }
+    }
+
     private static void withLoginServer(byte[] reply, AtomicInteger posts, Runnable body)
             throws Exception {
-        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext(
-                StormLoginOverTcp.PATH,
+        withHandler(
                 exchange -> {
                     posts.incrementAndGet();
-                    exchange.getRequestBody().readAllBytes();
-                    exchange.sendResponseHeaders(200, reply.length == 0 ? -1 : reply.length);
-                    exchange.getResponseBody().write(reply);
-                    exchange.close();
-                });
+                    respond(exchange, 200, null, reply);
+                },
+                body);
+    }
+
+    private static void withHandler(HttpHandler handler, Runnable body) throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext(StormLoginOverTcp.PATH, handler);
         server.start();
         Field session = StormTcpChannel.class.getDeclaredField("session");
         session.setAccessible(true);

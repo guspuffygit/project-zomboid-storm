@@ -5,9 +5,11 @@ import static io.pzstorm.storm.logging.StormLogger.LOGGER;
 import io.pzstorm.storm.connection.StormTcpLogin;
 import io.pzstorm.storm.connection.StormTcpSessionRegistry;
 import io.pzstorm.storm.connection.StormTcpSessionRegistry.Session;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
+import java.util.zip.GZIPOutputStream;
 import zombie.core.raknet.UdpConnection;
 
 /**
@@ -21,6 +23,11 @@ import zombie.core.raknet.UdpConnection;
  * binding (steamId + source IP, pre-login match on RakNet's own peer data) is the whole
  * authorization, and it only ever lets a caller log in the connection it shares an IP and steamId
  * with.
+ *
+ * <p>{@code /storm/game/login/v2} serves the same frames gzip-compressed under {@link
+ * StormTcpLogin#GZIP_FRAMES_CONTENT_TYPE}, with no {@code Content-Encoding} header, so the JDK
+ * client hands the compressed bytes through untouched. Storm clients try v2 first and fall back to
+ * v1 when an older server answers 404.
  */
 public class GamePortLoginEndpoints {
 
@@ -29,6 +36,15 @@ public class GamePortLoginEndpoints {
 
     @GameHttpEndpoint(path = "/storm/game/login", method = "POST")
     public static void login(HttpRequestEvent event) throws IOException {
+        serve(event, false);
+    }
+
+    @GameHttpEndpoint(path = "/storm/game/login/v2", method = "POST")
+    public static void loginV2(HttpRequestEvent event) throws IOException {
+        serve(event, true);
+    }
+
+    private static void serve(HttpRequestEvent event, boolean gzip) throws IOException {
         Session session = GamePortHandshakeEndpoints.requireSession(event);
         if (session == null) {
             return;
@@ -49,8 +65,13 @@ public class GamePortLoginEndpoints {
         }
         try {
             byte[] frames = StormTcpLogin.login(connection, body);
-            event.setContentType("application/octet-stream");
-            event.send(200, frames);
+            if (gzip) {
+                event.setContentType(StormTcpLogin.GZIP_FRAMES_CONTENT_TYPE);
+                event.send(200, gzip(frames));
+            } else {
+                event.setContentType("application/octet-stream");
+                event.send(200, frames);
+            }
         } catch (TimeoutException e) {
             event.send(503, "server busy");
         } catch (ExecutionException e) {
@@ -67,5 +88,13 @@ public class GamePortLoginEndpoints {
             Thread.currentThread().interrupt();
             event.send(503, "server busy");
         }
+    }
+
+    static byte[] gzip(byte[] bytes) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream(bytes.length / 4 + 64);
+        try (GZIPOutputStream gz = new GZIPOutputStream(out, 64 * 1024)) {
+            gz.write(bytes);
+        }
+        return out.toByteArray();
     }
 }

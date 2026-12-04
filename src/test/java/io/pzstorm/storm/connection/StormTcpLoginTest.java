@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.pzstorm.storm.UnitTest;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -119,5 +120,103 @@ class StormTcpLoginTest implements UnitTest {
         UdpConnection loggedIn = new UdpConnection(null, 10L, 0);
         loggedIn.setUserName("bob");
         assertTrue(StormTcpLogin.isDuplicateLogin(loggedIn));
+    }
+
+    /** Records what a replay sends, in order. */
+    private static final class RecordingSink implements StormTcpLogin.UdpReplySink {
+        final List<String> sent = new ArrayList<>();
+        byte[] details;
+
+        @Override
+        public void packet(UdpConnection connection, PacketTypes.PacketType type, byte[] payload) {
+            sent.add(type.name() + ":" + payload.length);
+        }
+
+        @Override
+        public void connectionDetails(UdpConnection connection, byte[] details) {
+            sent.add("details:" + details.length);
+            this.details = details;
+        }
+    }
+
+    private static byte[] fullDetails(int length) {
+        byte[] payload = new byte[2 + length];
+        payload[0] = StormTcpLogin.REQUEST_TYPE_FULL_DATA;
+        payload[1] = DETAILS_ID;
+        for (int i = 0; i < length; i++) {
+            payload[2 + i] = (byte) i;
+        }
+        return payload;
+    }
+
+    @Test
+    void replaySendsLargeConnectionDetailsThroughPartDataInOrder() {
+        UdpConnection connection = new UdpConnection(null, 11L, 0);
+        byte[] details = fullDetails(5000);
+        RecordingSink sink = new RecordingSink();
+
+        StormTcpLogin.replay(
+                connection,
+                List.of(
+                        new StormPacketDivert.Frame(
+                                PacketTypes.PacketType.AccessDenied, new byte[1]),
+                        new StormPacketDivert.Frame(PacketTypes.PacketType.RequestData, details),
+                        new StormPacketDivert.Frame(
+                                PacketTypes.PacketType.SpawnRegion, new byte[3])),
+                sink);
+
+        assertEquals(List.of("AccessDenied:1", "details:5000", "SpawnRegion:3"), sink.sent);
+        byte[] expected = new byte[5000];
+        System.arraycopy(details, 2, expected, 0, 5000);
+        assertArrayEquals(expected, sink.details);
+    }
+
+    @Test
+    void replaySendsSmallConnectionDetailsAsFullDataPacket() {
+        UdpConnection connection = new UdpConnection(null, 12L, 0);
+        RecordingSink sink = new RecordingSink();
+
+        StormTcpLogin.replay(
+                connection,
+                List.of(
+                        new StormPacketDivert.Frame(
+                                PacketTypes.PacketType.RequestData, fullDetails(1023))),
+                sink);
+
+        assertEquals(List.of("RequestData:1025"), sink.sent);
+    }
+
+    @Test
+    void duplicateLoginReplaysTheCachedReplyOnceForTheSameConnection() {
+        UdpConnection connection = new UdpConnection(null, 13L, 0);
+        connection.setUserName("bob");
+        StormTcpLogin.cacheForTest(
+                connection,
+                List.of(
+                        new StormPacketDivert.Frame(
+                                PacketTypes.PacketType.RequestData, fullDetails(2048))));
+        RecordingSink sink = new RecordingSink();
+
+        assertTrue(StormTcpLogin.isDuplicateLogin(connection, sink));
+        assertEquals(List.of("details:2048"), sink.sent);
+        assertEquals(0, StormTcpLogin.cachedReplies());
+
+        assertTrue(StormTcpLogin.isDuplicateLogin(connection, sink));
+        assertEquals(1, sink.sent.size(), "a reply is replayed at most once");
+    }
+
+    @Test
+    void duplicateLoginNeverReplaysAnotherConnectionsReply() {
+        UdpConnection previous = new UdpConnection(null, 14L, 0);
+        StormTcpLogin.cacheForTest(
+                previous,
+                List.of(new StormPacketDivert.Frame(PacketTypes.PacketType.MetaGrid, new byte[2])));
+        UdpConnection reconnect = new UdpConnection(null, 14L, 0);
+        reconnect.setUserName("bob");
+        RecordingSink sink = new RecordingSink();
+
+        assertTrue(StormTcpLogin.isDuplicateLogin(reconnect, sink));
+        assertTrue(sink.sent.isEmpty());
+        assertEquals(1, StormTcpLogin.cachedReplies());
     }
 }
