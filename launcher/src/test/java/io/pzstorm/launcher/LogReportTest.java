@@ -13,8 +13,11 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.ZipEntry;
@@ -157,6 +160,38 @@ class LogReportTest {
         assertEquals(
                 "jvm fatal error",
                 new String(entries.get("hs_err/hs_err_pid12008.log"), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void hsErrDumpsOlderThanAWeekStayOut() throws IOException {
+        Path gameDir = Files.createDirectories(tmp.resolve("game"));
+        long now = 1_800_000_000_000L;
+        Path fresh = hsErr(gameDir, "hs_err_pid1.log", now - Duration.ofDays(1).toMillis());
+        Path edge = hsErr(gameDir, "hs_err_pid2.log", now - LogReport.HS_ERR_MAX_AGE.toMillis());
+        hsErr(gameDir, "hs_err_pid3.log", now - Duration.ofDays(8).toMillis());
+        hsErr(gameDir, "hs_err_pid4.log", now - Duration.ofDays(120).toMillis());
+
+        assertEquals(List.of(fresh, edge), LogReport.recentHsErrFiles(gameDir, now));
+    }
+
+    @Test
+    void recentHsErrDumpsKeepTheNewestCap() throws IOException {
+        Path gameDir = Files.createDirectories(tmp.resolve("game"));
+        long now = 1_800_000_000_000L;
+        for (int i = 0; i < LogReport.MAX_HS_ERR_FILES + 2; i++) {
+            hsErr(gameDir, "hs_err_pid" + i + ".log", now - Duration.ofHours(i + 1).toMillis());
+        }
+
+        List<Path> dumps = LogReport.recentHsErrFiles(gameDir, now);
+
+        assertEquals(LogReport.MAX_HS_ERR_FILES, dumps.size());
+        assertEquals(gameDir.resolve("hs_err_pid0.log"), dumps.get(0));
+    }
+
+    private static Path hsErr(Path dir, String name, long modifiedMillis) throws IOException {
+        Path file = Files.write(dir.resolve(name), "dump".getBytes(StandardCharsets.UTF_8));
+        Files.setLastModifiedTime(file, FileTime.fromMillis(modifiedMillis));
+        return file;
     }
 
     @Test

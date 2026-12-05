@@ -67,6 +67,9 @@ public final class LogReport {
     /** Newest-first cap on JVM fatal-error dumps (hs_err_pid*.log) pulled from the game dir. */
     static final int MAX_HS_ERR_FILES = 3;
 
+    /** JVM fatal-error dumps older than this belong to earlier problems and stay out of the zip. */
+    static final Duration HS_ERR_MAX_AGE = Duration.ofDays(7);
+
     /** Discord rejects message content over 2000 chars; sentient-sims trims to 1900. */
     private static final int MAX_CONTENT_CHARS = 1900;
 
@@ -212,9 +215,9 @@ public final class LogReport {
     /**
      * metadata.txt + launcher/game logs (current and previous run) + Zomboid's console.txt and
      * options.ini + the newest files under Zomboid/Logs (which is also where Storm writes
-     * main.log/debug.log) + the newest JVM fatal-error dumps from the game dir — a crashed JVM's
-     * real diagnosis lives in hs_err_pid*.log, not in its truncated stdout. Every entry passes
-     * through {@link LogScrubber} so the OS account name never leaves the machine.
+     * main.log/debug.log) + the newest JVM fatal-error dumps of the last week from the game dir — a
+     * crashed JVM's real diagnosis lives in hs_err_pid*.log, not in its truncated stdout. Every
+     * entry passes through {@link LogScrubber} so the OS account name never leaves the machine.
      */
     static byte[] buildZip(String metadata, Path gameDir) {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -232,7 +235,7 @@ public final class LogReport {
             for (Path log : newestStormLogs()) {
                 putFileTail(zip, "zomboid/Logs/storm/" + log.getFileName(), log);
             }
-            for (Path dump : newestHsErrFiles(gameDir)) {
+            for (Path dump : recentHsErrFiles(gameDir, System.currentTimeMillis())) {
                 putFileTail(zip, "hs_err/" + dump.getFileName(), dump);
             }
         } catch (IOException e) {
@@ -242,10 +245,12 @@ public final class LogReport {
         return bytes.toByteArray();
     }
 
-    private static List<Path> newestHsErrFiles(Path gameDir) {
+    /** The newest hs_err_pid*.log files in the game dir written within {@link #HS_ERR_MAX_AGE}. */
+    static List<Path> recentHsErrFiles(Path gameDir, long nowMillis) {
         if (gameDir == null || !Files.isDirectory(gameDir)) {
             return List.of();
         }
+        long cutoff = nowMillis - HS_ERR_MAX_AGE.toMillis();
         try (Stream<Path> files = Files.list(gameDir)) {
             return files.filter(Files::isRegularFile)
                     .filter(
@@ -253,6 +258,7 @@ public final class LogReport {
                                 String name = path.getFileName().toString();
                                 return name.startsWith("hs_err_pid") && name.endsWith(".log");
                             })
+                    .filter(path -> lastModified(path) >= cutoff)
                     .sorted(Comparator.comparingLong(LogReport::lastModified).reversed())
                     .limit(MAX_HS_ERR_FILES)
                     .collect(java.util.stream.Collectors.toList());
