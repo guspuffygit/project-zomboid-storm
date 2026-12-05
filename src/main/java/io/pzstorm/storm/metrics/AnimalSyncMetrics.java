@@ -25,6 +25,14 @@ public final class AnimalSyncMetrics {
                     .labelNames("outcome")
                     .register(StormPrometheus.registry());
 
+    private static final Counter UPDATE_OVERFLOW =
+            Counter.builder()
+                    .name("storm_animal_sync_update_overflow_total")
+                    .help(
+                            "Animal updates due for a client but past the 150-per-packet cap in a"
+                                    + " frame. They stay due and go first in that client's next frame.")
+                    .register(StormPrometheus.registry());
+
     private static final CounterDataPoint RECEIVED = REQUESTS.labelValues("received");
     private static final CounterDataPoint ANSWERED = REQUESTS.labelValues("answered");
     private static final CounterDataPoint DEFERRED = REQUESTS.labelValues("deferred");
@@ -46,5 +54,9 @@ public final class AnimalSyncMetrics {
         DEFERRED.inc(deferred);
         SKIPPED_RECENT.inc(recent);
         SKIPPED_GONE.inc(gone);
+    }
+
+    public static void recordUpdateOverflow(int count) {
+        UPDATE_OVERFLOW.inc(count);
     }
 }
