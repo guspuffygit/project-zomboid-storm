@@ -18,7 +18,9 @@ import zombie.inventory.types.InventoryContainer;
 import zombie.iso.IsoChunk;
 import zombie.iso.IsoGridSquare;
 import zombie.iso.IsoObject;
+import zombie.iso.objects.IsoWorldInventoryObject;
 import zombie.network.GameServer;
+import zombie.network.ServerMap;
 import zombie.popman.animal.AnimalInstanceManager;
 import zombie.popman.animal.AnimalSynchronizationManager;
 
@@ -34,16 +36,19 @@ import zombie.popman.animal.AnimalSynchronizationManager;
  * <ul>
  *   <li>{@link #recordSaved} runs at the end of {@code AnimalInventoryItem.load} and remembers the
  *       saved id for that animal.
- *   <li>{@link #adoptSaved} runs on the animal's first tick from {@link
+ *   <li>{@link #adoptCellAnimals} moves crated animals back to their saved ids when their cell
+ *       enters the world, before the server can serialize the chunk for a client. {@link
+ *       AnimalHeldInventory} does the same for a joining player's inventory.
+ *   <li>{@link #adoptSaved} catches every other item-held animal on its first tick from {@link
  *       IsoAnimalMapInvariant#ensureMapEntry}, before {@code AnimalSynchronizationManager} has sent
- *       the fresh id, and moves the animal back to the saved id.
+ *       the fresh id.
  *   <li>{@link #releaseContainedAnimals} frees the ids of crated animals when their chunk unloads.
  *       Vanilla only does this on the client, so every crate reload leaked one map entry per animal
  *       and kept the saved id taken.
  * </ul>
  *
- * <p>Animal items parsed from client packets never tick, so their remembered ids are dropped with
- * the weak map and can never take a slot.
+ * <p>Animal items parsed from client packets are never placed in a loading cell and never tick, so
+ * their remembered ids are dropped with the weak map and can never take a slot.
  */
 public final class AnimalOidContinuity {
 
@@ -144,6 +149,18 @@ public final class AnimalOidContinuity {
      * changed the map, so the caller skips its own check for this tick.
      */
     static boolean adoptSaved(IsoAnimal self, AnimalInstanceManager manager) {
+        return adopt(self, manager, false);
+    }
+
+    /**
+     * Same as {@link #adoptSaved} for an animal whose item the caller found in its container,
+     * before the animal has ticked. Main thread.
+     */
+    static boolean adoptPlaced(IsoAnimal self, AnimalInstanceManager manager) {
+        return adopt(self, manager, true);
+    }
+
+    private static boolean adopt(IsoAnimal self, AnimalInstanceManager manager, boolean placed) {
         if (SAVED.isEmpty()) {
             return false;
         }
@@ -153,7 +170,7 @@ public final class AnimalOidContinuity {
         }
         short saved = boxed;
         short current = self.getOnlineID();
-        if (!isUsableSavedId(saved, current) || !isLiveHeld(self)) {
+        if (!isUsableSavedId(saved, current) || !(placed || isLiveHeld(self))) {
             return false;
         }
         IsoAnimal occupant = manager.get(saved);
@@ -286,6 +303,40 @@ public final class AnimalOidContinuity {
                 || animal.getHutch() != null;
     }
 
+    /**
+     * Enter advice of {@code ServerMap.ServerCell.Load2()}. Main thread. Puts every animal in the
+     * cell's containers back on its saved id before the cell can be sent to a client, so the chunk
+     * data clients receive already carries the id they restore from it.
+     */
+    public static void adoptCellAnimals(Object cellRef) {
+        if (!GameServer.server || SAVED.isEmpty()) {
+            return;
+        }
+        try {
+            AnimalInstanceManager manager = AnimalInstanceManager.getInstance();
+            if (manager == null) {
+                return;
+            }
+            IsoChunk[][] chunks = ((ServerMap.ServerCell) cellRef).chunks;
+            int adopted = 0;
+            for (IsoChunk[] column : chunks) {
+                for (IsoChunk chunk : column) {
+                    if (chunk != null) {
+                        adopted += walkChunk(chunk, manager, true);
+                    }
+                }
+            }
+            if (adopted > 0) {
+                IsoObjectIdPoolMetrics.recordAnimalAdoptedAtLoad(adopted);
+            }
+        } catch (Throwable t) {
+            logThrottled(
+                    "adopt-cell",
+                    "AnimalOidContinuity: adopting a loading cell's animals failed",
+                    t);
+        }
+    }
+
     /** Enter advice of {@code IsoChunk.removeFromWorld()}. Main thread. */
     public static void releaseContainedAnimals(Object chunkRef) {
         if (!GameServer.server) {
@@ -296,18 +347,7 @@ public final class AnimalOidContinuity {
             if (manager == null) {
                 return;
             }
-            IsoChunk chunk = (IsoChunk) chunkRef;
-            int released = 0;
-            for (int z = chunk.getMinLevel(); z <= chunk.getMaxLevel(); z++) {
-                for (int x = 0; x < 8; x++) {
-                    for (int y = 0; y < 8; y++) {
-                        IsoGridSquare square = chunk.getGridSquare(x, y, z);
-                        if (square != null) {
-                            released += releaseSquare(square, manager);
-                        }
-                    }
-                }
-            }
+            int released = walkChunk((IsoChunk) chunkRef, manager, false);
             if (released > 0) {
                 IsoObjectIdPoolMetrics.recordAnimalUnloadReleased(released);
             }
@@ -316,40 +356,76 @@ public final class AnimalOidContinuity {
         }
     }
 
-    private static int releaseSquare(IsoGridSquare square, AnimalInstanceManager manager) {
+    /**
+     * Visits every animal item in the chunk's object containers and in bags lying on its floor.
+     * Adopts saved ids when {@code adopt}, otherwise releases ids. Returns how many it changed.
+     */
+    private static int walkChunk(IsoChunk chunk, AnimalInstanceManager manager, boolean adopt) {
+        int changed = 0;
+        for (int z = chunk.getMinLevel(); z <= chunk.getMaxLevel(); z++) {
+            for (int x = 0; x < 8; x++) {
+                for (int y = 0; y < 8; y++) {
+                    IsoGridSquare square = chunk.getGridSquare(x, y, z);
+                    if (square != null) {
+                        changed += walkSquare(square, manager, adopt);
+                    }
+                }
+            }
+        }
+        return changed;
+    }
+
+    private static int walkSquare(
+            IsoGridSquare square, AnimalInstanceManager manager, boolean adopt) {
         List<IsoObject> objects = square.getObjects();
-        int released = 0;
+        int changed = 0;
         for (int i = 0; i < objects.size(); i++) {
             IsoObject object = objects.get(i);
             if (object == null) {
                 continue;
             }
             for (int c = 0; c < object.getContainerCount(); c++) {
-                released += releaseItems(object.getContainerByIndex(c), manager, 0);
+                changed += walkItems(object.getContainerByIndex(c), manager, adopt, 0);
+            }
+            if (object instanceof IsoWorldInventoryObject floorItem
+                    && floorItem.getItem() instanceof InventoryContainer bag) {
+                changed += walkItems(bag.getInventory(), manager, adopt, 1);
             }
         }
-        return released;
+        return changed;
     }
 
     static int releaseItems(ItemContainer container, AnimalInstanceManager manager, int depth) {
+        return walkItems(container, manager, false, depth);
+    }
+
+    private static int walkItems(
+            ItemContainer container, AnimalInstanceManager manager, boolean adopt, int depth) {
         if (container == null || depth > MAX_CONTAINER_DEPTH) {
             return 0;
         }
         ArrayList<InventoryItem> items = container.getItems();
-        int released = 0;
+        int changed = 0;
         for (int i = 0; i < items.size(); i++) {
             InventoryItem item = items.get(i);
             if (item instanceof AnimalInventoryItem animalItem) {
                 IsoAnimal animal = animalItem.getAnimal();
-                if (animal != null && manager.get(animal.getOnlineID()) == animal) {
+                if (animal == null) {
+                    continue;
+                }
+                if (adopt) {
+                    if (adoptPlaced(animal, manager)) {
+                        changed++;
+                    }
+                } else if (manager.get(animal.getOnlineID()) == animal) {
                     manager.remove(animal);
-                    released++;
+                    changed++;
                 }
             } else if (item instanceof InventoryContainer bag) {
-                released += releaseItems(bag.getInventory(), manager, depth + 1);
+                changed += walkItems(bag.getInventory(), manager, adopt, depth + 1);
             }
         }
-        return released;
+        return changed;
     }
 
     static void logThrottled(String key, String message, Throwable t) {

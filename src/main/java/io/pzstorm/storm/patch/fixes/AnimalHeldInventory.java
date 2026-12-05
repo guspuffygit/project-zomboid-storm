@@ -28,7 +28,7 @@ import zombie.popman.animal.AnimalSynchronizationManager;
  * IngameState}, but the server's {@code receivePlayerConnect} has no counterpart, so an animal a
  * player logs in holding never ages, eats or drinks and never reaches {@link
  * AnimalOidContinuity#adoptSaved}. {@link #onEnterWorld} puts the joining player's animal items on
- * the list.
+ * the list, and {@link #adoptHeld} has already moved their animals back to their saved onlineIDs.
  *
  * <p>Vanilla also leaves every item of a leaving player on the list. {@code disconnectPlayer}
  * unregisters top-level held animals, but the animal keeps updating under its offline owner, and
@@ -46,6 +46,44 @@ public final class AnimalHeldInventory {
     private static final int MAX_PARENT_WALK = 16;
 
     private AnimalHeldInventory() {}
+
+    /**
+     * Enter advice of {@code GameServer.sendPlayerConnected}. Main thread. {@code
+     * receivePlayerConnect} loads the character, then sends it to every client, and the {@code
+     * Equip} packet in that send serializes hand-held animals with their onlineIDs. Moving them
+     * back to their saved ids first means no client ever receives the fresh ones.
+     */
+    public static void adoptHeld(Object playerRef) {
+        if (!GameServer.server) {
+            return;
+        }
+        try {
+            if (!(playerRef instanceof IsoPlayer player) || !isOnline(player)) {
+                return;
+            }
+            ArrayList<AnimalInventoryItem> animals = new ArrayList<>();
+            collectAnimalItems(player.getInventory(), animals, 0);
+            if (animals.isEmpty()) {
+                return;
+            }
+            AnimalInstanceManager manager = AnimalInstanceManager.getInstance();
+            int adopted = 0;
+            for (int i = 0; i < animals.size(); i++) {
+                IsoAnimal animal = animals.get(i).getAnimal();
+                if (animal != null && AnimalOidContinuity.adoptPlaced(animal, manager)) {
+                    adopted++;
+                }
+            }
+            if (adopted > 0) {
+                IsoObjectIdPoolMetrics.recordAnimalAdoptedAtLoad(adopted);
+            }
+        } catch (Throwable t) {
+            AnimalOidContinuity.logThrottled(
+                    "held-adopt",
+                    "AnimalHeldInventory: adopting a joining player's animals failed",
+                    t);
+        }
+    }
 
     @SubscribeEvent
     public static void onEnterWorld(OnPlayerEnterWorldEvent event) {

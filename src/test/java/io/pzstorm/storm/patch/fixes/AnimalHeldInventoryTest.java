@@ -150,6 +150,8 @@ class AnimalHeldInventoryTest implements UnitTest {
         GameServer.server = true;
         AnimalHeldInventory.onEnterWorld(new OnPlayerEnterWorldEvent(null, null));
         AnimalHeldInventory.onLeaveWorld(new OnPlayerLeaveWorldEvent(null, null, true));
+        AnimalHeldInventory.adoptHeld(null);
+        AnimalHeldInventory.adoptHeld(new Object());
     }
 
     @Test

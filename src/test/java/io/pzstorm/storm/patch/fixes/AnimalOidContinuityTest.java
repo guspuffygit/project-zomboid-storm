@@ -7,8 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.pzstorm.storm.UnitTest;
 import io.pzstorm.storm.patch.fixes.AnimalOidContinuity.Adopt;
 import io.pzstorm.storm.patch.fixes.AnimalOidContinuity.Collision;
+import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import org.junit.jupiter.api.Test;
+import sun.misc.Unsafe;
+import zombie.characters.animals.IsoAnimal;
 import zombie.inventory.ItemContainer;
 
 /** Unit-tests the pure decisions in {@link AnimalOidContinuity}. */
@@ -85,6 +88,16 @@ class AnimalOidContinuityTest implements UnitTest {
                 AnimalOidContinuity.decideCollision(false, true, false, false));
         assertEquals(
                 Collision.MOVE_SELF, AnimalOidContinuity.decideCollision(false, true, false, true));
+    }
+
+    @Test
+    void placedAnimalWithoutASavedIdIsLeftAlone() throws Exception {
+        Field field = Unsafe.class.getDeclaredField("theUnsafe");
+        field.setAccessible(true);
+        IsoAnimal animal = (IsoAnimal) ((Unsafe) field.get(null)).allocateInstance(IsoAnimal.class);
+
+        // No saved id means the manager is never touched; it cannot initialize outside the game.
+        assertFalse(AnimalOidContinuity.adoptPlaced(animal, null));
     }
 
     @Test

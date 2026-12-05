@@ -103,7 +103,9 @@ public final class IsoObjectIdPoolMetrics {
                                     + " animal loaded at login was put on the server's item tick;"
                                     + " offline_released = an item of a leaving player was taken off the item"
                                     + " tick; orphan_dropped = the animal of a gone player's item was kept out"
-                                    + " of the animal map.")
+                                    + " of the animal map; adopted_at_load = an item-held animal got its saved"
+                                    + " onlineID back before its chunk or player could be sent to a client"
+                                    + " (also counted as oid_restored or oid_evicted).")
                     .labelNames("action")
                     .register(StormPrometheus.registry());
 
@@ -128,6 +130,9 @@ public final class IsoObjectIdPoolMetrics {
             ANIMAL_CLIENT_SYNC_FIXES.labelValues("offline_released");
     private static final CounterDataPoint ORPHAN_DROPPED =
             ANIMAL_CLIENT_SYNC_FIXES.labelValues("orphan_dropped");
+
+    private static final CounterDataPoint ADOPTED_AT_LOAD =
+            ANIMAL_CLIENT_SYNC_FIXES.labelValues("adopted_at_load");
 
     private IsoObjectIdPoolMetrics() {}
 
@@ -197,6 +202,10 @@ public final class IsoObjectIdPoolMetrics {
 
     public static void recordAnimalOrphanDropped() {
         ORPHAN_DROPPED.inc();
+    }
+
+    public static void recordAnimalAdoptedAtLoad(int count) {
+        ADOPTED_AT_LOAD.inc(count);
     }
 
     private static int zombiePoolSize() {

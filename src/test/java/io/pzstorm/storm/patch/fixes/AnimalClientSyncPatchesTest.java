@@ -21,13 +21,15 @@ import zombie.network.GameServer;
 
 /**
  * Verifies that {@link AnimalDropBroadcastPatch}, {@link AnimalItemOidPatch}, {@link
- * AnimalChunkUnloadReleasePatch} and {@link AnimalHolderDetachPatch} weave their helpers into the
- * intended methods only, and checks the drop-broadcast decision.
+ * AnimalChunkUnloadReleasePatch}, {@link AnimalCellLoadAdoptPatch}, {@link AnimalHeldAdoptPatch}
+ * and {@link AnimalHolderDetachPatch} weave their helpers into the intended methods only, and
+ * checks the drop-broadcast decision.
  */
 class AnimalClientSyncPatchesTest implements UnitTest {
 
     private static final String DROP_HELPER = "io/pzstorm/storm/patch/fixes/AnimalDropBroadcast";
     private static final String OID_HELPER = "io/pzstorm/storm/patch/fixes/AnimalOidContinuity";
+    private static final String HELD_HELPER = "io/pzstorm/storm/patch/fixes/AnimalHeldInventory";
     private static final String DETACH_HELPER = "io/pzstorm/storm/patch/fixes/AnimalHolderDetach";
 
     private static final String ADD_ITEM_DESC =
@@ -86,6 +88,34 @@ class AnimalClientSyncPatchesTest implements UnitTest {
         assertEquals(0, countCalls(raw, OID_HELPER, "removeFromWorld", null));
         assertEquals(1, countCalls(transformed, OID_HELPER, "removeFromWorld", "()V"));
         assertEquals(1, countCalls(transformed, OID_HELPER, null, null));
+    }
+
+    @Test
+    void cellLoadPatchHooksOnlyLoad2() throws Exception {
+        byte[] raw = readClassBytes("zombie/network/ServerMap$ServerCell.class");
+        byte[] transformed = new AnimalCellLoadAdoptPatch().transform(raw);
+        assertNotNull(transformed);
+
+        assertEquals(0, countCalls(raw, OID_HELPER, null, null));
+        assertEquals(1, countCalls(transformed, OID_HELPER, "Load2", "()V"));
+        assertEquals(1, countCalls(transformed, OID_HELPER, null, null));
+    }
+
+    @Test
+    void heldAdoptPatchHooksOnlySendPlayerConnected() throws Exception {
+        byte[] raw = readClassBytes("zombie/network/GameServer.class");
+        byte[] transformed = new AnimalHeldAdoptPatch().transform(raw);
+        assertNotNull(transformed);
+
+        assertEquals(0, countCalls(raw, HELD_HELPER, null, null));
+        assertEquals(1, countCalls(transformed, HELD_HELPER, "sendPlayerConnected", null));
+        assertEquals(1, countCalls(transformed, HELD_HELPER, null, null));
+    }
+
+    @Test
+    void cellAdoptionIsServerOnly() {
+        GameServer.server = false;
+        AnimalOidContinuity.adoptCellAnimals(new Object());
     }
 
     @Test
