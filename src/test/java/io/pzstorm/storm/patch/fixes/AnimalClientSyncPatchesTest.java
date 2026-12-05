@@ -36,6 +36,8 @@ class AnimalClientSyncPatchesTest implements UnitTest {
     private static final String OID_HELPER = "io/pzstorm/storm/patch/fixes/AnimalOidContinuity";
     private static final String HELD_HELPER = "io/pzstorm/storm/patch/fixes/AnimalHeldInventory";
     private static final String DETACH_HELPER = "io/pzstorm/storm/patch/fixes/AnimalHolderDetach";
+    private static final String NEST_CLIENT_HELPER =
+            "io/pzstorm/storm/patch/fixes/HutchNestBoxClientSync";
     private static final String TRAILER_GROW_HELPER =
             "io/pzstorm/storm/patch/fixes/AnimalTrailerGrowRelease";
 
@@ -176,6 +178,49 @@ class AnimalClientSyncPatchesTest implements UnitTest {
         assertSame(hutch, hen.hutch);
         assertEquals(1, hen.nestBox);
         assertSame(hen, hutch.getNestBox(1).animal);
+    }
+
+    @Test
+    void nestClientSyncHooksOnlyTheAnimalPacketParse() throws Exception {
+        byte[] raw = readClassBytes("zombie/characters/NetworkPlayerAI.class");
+        byte[] transformed = new HutchNestBoxClientSyncPatch().transform(raw);
+        assertNotNull(transformed);
+
+        assertEquals(0, countCalls(raw, NEST_CLIENT_HELPER, null, null));
+        assertEquals(
+                1,
+                countCalls(
+                        transformed,
+                        NEST_CLIENT_HELPER,
+                        "parse",
+                        "(Lzombie/network/packets/character/AnimalPacket;)V"));
+        assertEquals(1, countCalls(transformed, NEST_CLIENT_HELPER, null, null));
+    }
+
+    @Test
+    void henNeverEmptiesAnotherHensNestSlot() {
+        assertEquals(
+                HutchNestBoxClientSync.Action.FORGET, HutchNestBoxClientSync.decide(false, true));
+        assertEquals(
+                HutchNestBoxClientSync.Action.FORGET, HutchNestBoxClientSync.decide(false, false));
+    }
+
+    @Test
+    void henMovingInsideLeavesHerOwnSlot() {
+        assertEquals(
+                HutchNestBoxClientSync.Action.LEAVE, HutchNestBoxClientSync.decide(true, true));
+        assertEquals(
+                HutchNestBoxClientSync.Action.KEEP, HutchNestBoxClientSync.decide(true, false));
+    }
+
+    @Test
+    void nestClientSyncIgnoresBadInput() throws Exception {
+        IsoAnimal hen = (IsoAnimal) unsafe().allocateInstance(IsoAnimal.class);
+        hen.nestBox = 2;
+        HutchNestBoxClientSync.releaseStaleNest(null, null);
+        HutchNestBoxClientSync.releaseStaleNest(new Object(), new Object());
+        HutchNestBoxClientSync.releaseStaleNest(hen, new Object());
+        assertEquals(2, hen.nestBox);
     }
 
     @Test
