@@ -12,17 +12,19 @@ import net.bytebuddy.jar.asm.ClassVisitor;
 import net.bytebuddy.jar.asm.MethodVisitor;
 import net.bytebuddy.jar.asm.Opcodes;
 import org.junit.jupiter.api.Test;
+import zombie.network.GameServer;
 
 /**
  * Checks that the hutch-add fallback replaces the ignored {@code addAnimalInside} calls in {@code
  * IsoHutch.removeAnimalFromNestBox} and {@code Food.checkEggHatch} and leaves the callers that
- * handle false untouched.
+ * handle false untouched, and that a laying hen stays in her nest box while the coop is full.
  */
 class HutchAddFallbackPatchTest implements UnitTest {
 
     private static final String HUTCH = "zombie/iso/objects/IsoHutch";
     private static final String FOOD = "zombie/inventory/types/Food";
     private static final String HELPER = "io/pzstorm/storm/patch/fixes/HutchAddFallback";
+    private static final String STAY = "io/pzstorm/storm/patch/fixes/HutchNestBoxStay";
     private static final String ADD_DESC = "(Lzombie/characters/animals/IsoAnimal;)Z";
 
     @Test
@@ -62,9 +64,11 @@ class HutchAddFallbackPatchTest implements UnitTest {
         byte[] hutch = readClassBytes(HUTCH);
         hutch = new CoopHatchPositionFixPatch().transform(hutch);
         hutch = new HutchDirtRateFixPatch().transform(hutch);
+        hutch = new HutchNestBoxStayPatch().transform(hutch);
         hutch = new HutchNestBoxExitFallbackPatch().transform(hutch);
         assertEquals(0, vanillaAdds(hutch, "removeAnimalFromNestBox"));
         assertEquals(1, helperCalls(hutch, "removeAnimalFromNestBox"));
+        assertEquals(1, stayCalls(hutch, "addEgg"));
 
         byte[] food = readClassBytes(FOOD);
         food = new ContainerHatchPositionFixPatch().transform(food);
@@ -84,6 +88,59 @@ class HutchAddFallbackPatchTest implements UnitTest {
         assertFalse(HutchAddFallback.needsRelease(false, true, false, false), "on a square");
         assertFalse(HutchAddFallback.needsRelease(false, false, true, false), "in a trailer");
         assertFalse(HutchAddFallback.needsRelease(false, false, false, true), "already inside");
+    }
+
+    @Test
+    void layingIsCheckedOnlyInAddEgg() throws Exception {
+        byte[] raw = readClassBytes(HUTCH);
+        byte[] patched = new HutchNestBoxStayPatch().transform(raw);
+
+        assertEquals(0, stayCalls(raw, "addEgg"));
+        assertEquals(1, stayCalls(patched, "addEgg"));
+        for (String method : new String[] {"update", "removeAnimalFromNestBox", "addMetaEgg"}) {
+            assertEquals(0, stayCalls(patched, method), method);
+        }
+    }
+
+    @Test
+    void henLeavesWhenHerPreferredPositionIsFree() {
+        assertTrue(HutchNestBoxStay.hasPositionFor(3, 4, position -> position != 3));
+    }
+
+    @Test
+    void henLeavesForAnyFreePosition() {
+        assertTrue(HutchNestBoxStay.hasPositionFor(3, 4, position -> position != 1));
+        assertTrue(HutchNestBoxStay.hasPositionFor(-1, 4, position -> position != 0));
+    }
+
+    @Test
+    void henStaysWhenEveryPositionIsTaken() {
+        assertFalse(HutchNestBoxStay.hasPositionFor(3, 4, position -> true));
+        assertFalse(HutchNestBoxStay.hasPositionFor(-1, 4, position -> true));
+        assertFalse(HutchNestBoxStay.hasPositionFor(-1, 0, position -> false));
+    }
+
+    @Test
+    void retryDelayStaysInsideVanillaNestTimerRange() {
+        assertEquals(350, HutchNestBoxStay.RETRY_MIN);
+        assertEquals(600, HutchNestBoxStay.RETRY_MAX);
+    }
+
+    @Test
+    void layingRunsVanillaOffTheServerOrOnBadInput() {
+        boolean saved = GameServer.server;
+        try {
+            GameServer.server = false;
+            assertFalse(HutchNestBoxStay.holdInNest(new Object(), new Object()));
+            GameServer.server = true;
+            assertFalse(HutchNestBoxStay.holdInNest(new Object(), new Object()));
+        } finally {
+            GameServer.server = saved;
+        }
+    }
+
+    private static int stayCalls(byte[] classBytes, String method) {
+        return countCalls(classBytes, method, STAY, "holdInNest", null);
     }
 
     private byte[] readClassBytes(String internalName) throws Exception {
