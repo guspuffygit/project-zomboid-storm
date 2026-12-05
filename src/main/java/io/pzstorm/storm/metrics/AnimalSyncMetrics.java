@@ -30,7 +30,8 @@ public final class AnimalSyncMetrics {
                     .name("storm_animal_sync_update_overflow_total")
                     .help(
                             "Animal updates due for a client but past the 150-per-packet cap in a"
-                                    + " frame. They stay due and go first in that client's next frame.")
+                                    + " frame. They carry into that client's next frame, whose scan starts"
+                                    + " at the first of them.")
                     .register(StormPrometheus.registry());
 
     private static final CounterDataPoint RECEIVED = REQUESTS.labelValues("received");

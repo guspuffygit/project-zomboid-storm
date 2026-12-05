@@ -8,10 +8,11 @@ import net.bytebuddy.matcher.ElementMatchers;
 import net.bytebuddy.pool.TypePool;
 
 /**
- * Rotates the start of each client's animal update scan. See {@link AnimalSyncFairScan}.
- * Server-only. Re-check {@code AnimalSynchronizationManager.sendUpdateToClient} on every PZ update:
- * the outer call must still pass {@code receivedToSend} and the overflow call the packet's pending
- * set.
+ * Carries animal updates past the 150-per-packet cap into the client's next frame and rotates the
+ * start of each client's scan. See {@link AnimalSyncFairScan}. Server-only. Re-check {@code
+ * AnimalSynchronizationManager.sendUpdateToClient} on every PZ update: the outer call must still
+ * pass {@code receivedToSend}, and the overflow call's argument decides whether the carry is still
+ * needed.
  */
 public class AnimalSyncFairScanPatch extends StormClassTransformer {
 
