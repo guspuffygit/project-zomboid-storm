@@ -55,7 +55,7 @@ import io.pzstorm.storm.patch.fixes.AnimalDropBroadcastPatch;
 import io.pzstorm.storm.patch.fixes.AnimalHeldAdoptPatch;
 import io.pzstorm.storm.patch.fixes.AnimalHolderDetachPatch;
 import io.pzstorm.storm.patch.fixes.AnimalIgnoredTroughExpiryPatch;
-import io.pzstorm.storm.patch.fixes.AnimalItemOidPatch;
+import io.pzstorm.storm.patch.fixes.AnimalLoadOidPatch;
 import io.pzstorm.storm.patch.fixes.AnimalTrailerGrowReleasePatch;
 import io.pzstorm.storm.patch.fixes.AnimalWaterSourceFailoverPatch;
 import io.pzstorm.storm.patch.fixes.AnimalZoneContainmentPatch;
@@ -759,7 +759,7 @@ public class StormClassTransformers {
             registerTransformer(new IsoZombieUpdateFixPatch());
             registerTransformer(new IsoAnimalRegistryFixPatch());
             registerTransformer(new AnimalDropBroadcastPatch());
-            registerTransformer(new AnimalItemOidPatch());
+            registerTransformer(new AnimalLoadOidPatch());
             registerTransformer(new AnimalChunkUnloadReleasePatch());
             registerTransformer(new AnimalCellLoadAdoptPatch());
             registerTransformer(new AnimalHeldAdoptPatch());

@@ -1,11 +1,11 @@
-package io.pzstorm.storm.advice.animalitemoid;
+package io.pzstorm.storm.advice.animalloadoid;
 
 import io.pzstorm.storm.patch.fixes.AnimalOidContinuity;
 import java.nio.ByteBuffer;
 import net.bytebuddy.asm.Advice;
 
-/** Inlined after {@code AnimalInventoryItem.load(ByteBuffer, int)} returns normally. */
-public class AnimalItemLoadAdvice {
+/** Inlined after {@code IsoAnimal.load(ByteBuffer, int, boolean)} returns normally. */
+public class AnimalLoadAdvice {
 
     @Advice.OnMethodExit
     public static void onExit(

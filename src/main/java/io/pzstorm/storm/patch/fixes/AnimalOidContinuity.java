@@ -18,6 +18,7 @@ import zombie.inventory.types.InventoryContainer;
 import zombie.iso.IsoChunk;
 import zombie.iso.IsoGridSquare;
 import zombie.iso.IsoObject;
+import zombie.iso.objects.IsoHutch;
 import zombie.iso.objects.IsoWorldInventoryObject;
 import zombie.network.GameServer;
 import zombie.network.ServerMap;
@@ -25,20 +26,23 @@ import zombie.popman.animal.AnimalInstanceManager;
 import zombie.popman.animal.AnimalSynchronizationManager;
 
 /**
- * Keeps an item-held animal's onlineID the same across a relog, a restart and a chunk reload, so
- * the client's copy and the server's copy agree.
+ * Keeps an item-held or coop animal's onlineID the same across a relog, a restart and a chunk
+ * reload, so the client's copy and the server's copy agree.
  *
- * <p>Vanilla saves the onlineID with every animal item. On load the client restores it, but the
+ * <p>Vanilla saves the onlineID with every animal record. On load the client restores it, but the
  * server's {@code IsoAnimal.init} allocates a fresh one and ignores the saved value. From then on
- * the server sends the held animal's updates under the new id, the client builds a second copy for
- * it, and actions that send the held animal resolve to the wrong animal on the server.
+ * the server sends the animal's updates under the new id, the client builds a second copy for it,
+ * and actions that send a held animal resolve to the wrong animal on the server. A nest-box hen is
+ * the coop animal this splits, because clients load her from the chunk bytes. Clients skip the
+ * coop's inside animals and request them from the server.
  *
  * <ul>
- *   <li>{@link #recordSaved} runs at the end of {@code AnimalInventoryItem.load} and remembers the
- *       saved id for that animal.
- *   <li>{@link #adoptCellAnimals} moves crated animals back to their saved ids when their cell
- *       enters the world, before the server can serialize the chunk for a client. {@link
- *       AnimalHeldInventory} does the same for a joining player's inventory.
+ *   <li>{@link #recordSaved} runs at the end of {@code IsoAnimal.load} and remembers the saved id
+ *       for that animal.
+ *   <li>{@link #adoptCellAnimals} moves crated and coop animals back to their saved ids when their
+ *       cell enters the world, before the server can serialize the chunk for a client. It also
+ *       links each nest-box hen to her coop. {@link AnimalHeldInventory} does the same for a
+ *       joining player's inventory.
  *   <li>{@link #adoptSaved} catches every other item-held animal on its first tick from {@link
  *       IsoAnimalMapInvariant#ensureMapEntry}, before {@code AnimalSynchronizationManager} has sent
  *       the fresh id.
@@ -88,8 +92,7 @@ public final class AnimalOidContinuity {
 
     /**
      * Returns the onlineID that {@code IsoAnimal.load} just read, or {@link #NO_SAVED_ID}. The id
-     * is the last field of the animal record and {@code AnimalInventoryItem.load} reads nothing
-     * after it, so it sits right before the buffer position.
+     * is the last field of the animal record, so it sits right before the buffer position.
      */
     public static short readSavedId(ByteBuffer input, int worldVersion) {
         if (input == null || worldVersion < OID_WORLD_VERSION || input.position() < 2) {
@@ -123,18 +126,15 @@ public final class AnimalOidContinuity {
     }
 
     /**
-     * Exit advice of {@code AnimalInventoryItem.load(ByteBuffer, int)}. May run off the main
-     * thread.
+     * Exit advice of {@code IsoAnimal.load(ByteBuffer, int, boolean)}. May run off the main thread.
+     * Records every loaded animal; only held, crated and coop animals ever adopt.
      */
-    public static void recordSaved(Object itemRef, ByteBuffer input, int worldVersion) {
+    public static void recordSaved(Object animalRef, ByteBuffer input, int worldVersion) {
         if (!GameServer.server) {
             return;
         }
         try {
-            IsoAnimal animal = ((AnimalInventoryItem) itemRef).getAnimal();
-            if (animal == null) {
-                return;
-            }
+            IsoAnimal animal = (IsoAnimal) animalRef;
             short saved = readSavedId(input, worldVersion);
             if (isUsableSavedId(saved, animal.getOnlineID())) {
                 SAVED.put(animal, saved);
@@ -305,11 +305,11 @@ public final class AnimalOidContinuity {
 
     /**
      * Enter advice of {@code ServerMap.ServerCell.Load2()}. Main thread. Puts every animal in the
-     * cell's containers back on its saved id before the cell can be sent to a client, so the chunk
-     * data clients receive already carries the id they restore from it.
+     * cell's containers and coops back on its saved id before the cell can be sent to a client, so
+     * the chunk data clients receive already carries the id they restore from it.
      */
     public static void adoptCellAnimals(Object cellRef) {
-        if (!GameServer.server || SAVED.isEmpty()) {
+        if (!GameServer.server) {
             return;
         }
         try {
@@ -390,6 +390,38 @@ public final class AnimalOidContinuity {
             if (object instanceof IsoWorldInventoryObject floorItem
                     && floorItem.getItem() instanceof InventoryContainer bag) {
                 changed += walkItems(bag.getInventory(), manager, adopt, 1);
+            }
+            if (adopt && object instanceof IsoHutch hutch && !hutch.isSlave()) {
+                changed += adoptHutch(hutch, manager);
+            }
+        }
+        return changed;
+    }
+
+    /**
+     * Adopts saved ids for the coop's inside and nest-box animals. Links each nest-box hen to the
+     * coop first, because {@code NestBox.load} leaves {@code hutch} null. An unlinked hen syncs as
+     * a world animal, and clients build a second copy of her on her saved square.
+     */
+    static int adoptHutch(IsoHutch hutch, AnimalInstanceManager manager) {
+        int changed = 0;
+        for (IsoAnimal animal : new ArrayList<>(hutch.animalInside.values())) {
+            if (animal != null && adoptPlaced(animal, manager)) {
+                changed++;
+            }
+        }
+        for (int i = 0; i <= hutch.getMaxNestBox(); i++) {
+            IsoHutch.NestBox box = hutch.getNestBox(i);
+            IsoAnimal hen = box != null ? box.animal : null;
+            if (hen == null) {
+                continue;
+            }
+            if (hen.hutch != hutch) {
+                hen.hutch = hutch;
+                IsoObjectIdPoolMetrics.recordAnimalNestRelinked();
+            }
+            if (adoptPlaced(hen, manager)) {
+                changed++;
             }
         }
         return changed;

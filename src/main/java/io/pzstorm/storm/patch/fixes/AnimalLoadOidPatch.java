@@ -9,35 +9,34 @@ import net.bytebuddy.matcher.ElementMatchers;
 import net.bytebuddy.pool.TypePool;
 
 /**
- * Hands the onlineID saved with an animal item to {@link AnimalOidContinuity#recordSaved}, so the
+ * Hands the onlineID saved with an animal record to {@link AnimalOidContinuity#recordSaved}, so the
  * server can put the animal back on the id its clients restored from the same bytes.
  *
- * <p>{@code AnimalInventoryItem.load} builds a new {@code IsoAnimal}, whose {@code init} allocates
- * a fresh onlineID on the server. {@code IsoAnimal.load} then reads the saved id last and applies
- * it only on the client. Server-only. Re-check on every PZ update that the onlineID is still the
- * last field {@code IsoAnimal.load} reads and that {@code AnimalInventoryItem.load} reads nothing
- * after it.
+ * <p>Animal items, coops and nest boxes build a new {@code IsoAnimal} and load it, and {@code init}
+ * allocates a fresh onlineID on the server. {@code IsoAnimal.load} then reads the saved id last and
+ * applies it only on the client. Server-only. Re-check on every PZ update that the onlineID is
+ * still the last field {@code IsoAnimal.load} reads.
  */
-public class AnimalItemOidPatch extends StormClassTransformer {
+public class AnimalLoadOidPatch extends StormClassTransformer {
 
-    private static final String PKG = "io.pzstorm.storm.advice.animalitemoid.";
+    private static final String ADVICE = "io.pzstorm.storm.advice.animalloadoid.AnimalLoadAdvice";
 
     static {
         IsoObjectIdPoolMetrics.ensureStarted();
     }
 
-    public AnimalItemOidPatch() {
-        super("zombie.inventory.types.AnimalInventoryItem");
+    public AnimalLoadOidPatch() {
+        super("zombie.characters.animals.IsoAnimal");
     }
 
     @Override
     public DynamicType.Builder<Object> dynamicType(
             ClassFileLocator locator, TypePool typePool, DynamicType.Builder<Object> builder) {
         return builder.visit(
-                Advice.to(typePool.describe(PKG + "AnimalItemLoadAdvice").resolve(), locator)
+                Advice.to(typePool.describe(ADVICE).resolve(), locator)
                         .on(
                                 ElementMatchers.named("load")
-                                        .and(ElementMatchers.takesArguments(2))
+                                        .and(ElementMatchers.takesArguments(3))
                                         .and(
                                                 ElementMatchers.takesArgument(
                                                         0,

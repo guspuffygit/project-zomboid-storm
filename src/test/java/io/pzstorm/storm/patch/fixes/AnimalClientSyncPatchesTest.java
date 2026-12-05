@@ -3,12 +3,14 @@ package io.pzstorm.storm.patch.fixes;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.pzstorm.storm.UnitTest;
 import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.HashMap;
 import net.bytebuddy.jar.asm.ClassReader;
 import net.bytebuddy.jar.asm.ClassVisitor;
 import net.bytebuddy.jar.asm.MethodVisitor;
@@ -19,10 +21,11 @@ import org.junit.jupiter.api.Test;
 import sun.misc.Unsafe;
 import zombie.characters.animals.IsoAnimal;
 import zombie.inventory.types.AnimalInventoryItem;
+import zombie.iso.objects.IsoHutch;
 import zombie.network.GameServer;
 
 /**
- * Verifies that {@link AnimalDropBroadcastPatch}, {@link AnimalItemOidPatch}, {@link
+ * Verifies that {@link AnimalDropBroadcastPatch}, {@link AnimalLoadOidPatch}, {@link
  * AnimalChunkUnloadReleasePatch}, {@link AnimalCellLoadAdoptPatch}, {@link AnimalHeldAdoptPatch}
  * and {@link AnimalHolderDetachPatch} weave their helpers into the intended methods only, and
  * checks the drop-broadcast decision.
@@ -72,13 +75,14 @@ class AnimalClientSyncPatchesTest implements UnitTest {
     }
 
     @Test
-    void itemOidPatchHooksOnlyAnimalItemLoad() throws Exception {
-        byte[] raw = readClassBytes("zombie/inventory/types/AnimalInventoryItem.class");
-        byte[] transformed = new AnimalItemOidPatch().transform(raw);
+    void loadOidPatchHooksOnlyAnimalLoad() throws Exception {
+        byte[] raw = readClassBytes("zombie/characters/animals/IsoAnimal.class");
+        byte[] transformed = new AnimalLoadOidPatch().transform(raw);
         assertNotNull(transformed);
 
-        assertEquals(0, countCalls(raw, OID_HELPER, "load", null));
-        assertEquals(1, countCalls(transformed, OID_HELPER, "load", "(Ljava/nio/ByteBuffer;I)V"));
+        assertEquals(0, countCalls(raw, OID_HELPER, null, null));
+        assertEquals(1, countCalls(transformed, OID_HELPER, "load", "(Ljava/nio/ByteBuffer;IZ)V"));
+        assertEquals(1, countCalls(transformed, OID_HELPER, null, null));
         assertEquals(0, countCalls(transformed, OID_HELPER, "save", null));
         assertEquals(0, countCalls(transformed, OID_HELPER, "update", null));
     }
@@ -152,6 +156,26 @@ class AnimalClientSyncPatchesTest implements UnitTest {
         ArrayList<IsoAnimal> trailer = new ArrayList<>();
         trailer.add(null);
         assertFalse(AnimalTrailerGrowRelease.wasReplaced(trailer, parent, 7));
+    }
+
+    @Test
+    void loadedNestHenIsLinkedToHerCoop() throws Exception {
+        IsoHutch hutch = (IsoHutch) unsafe().allocateInstance(IsoHutch.class);
+        hutch.animalInside = new HashMap<>();
+        setField(hutch, "maxNestBox", 1);
+        IsoAnimal hen = (IsoAnimal) unsafe().allocateInstance(IsoAnimal.class);
+        hen.nestBox = 1;
+        IsoHutch.NestBox nest = hutch.new NestBox(1);
+        nest.animal = hen;
+        HashMap<Integer, IsoHutch.NestBox> nests = new HashMap<>();
+        nests.put(0, hutch.new NestBox(0));
+        nests.put(1, nest);
+        setField(hutch, "nestBoxes", nests);
+
+        assertEquals(0, AnimalOidContinuity.adoptHutch(hutch, null));
+        assertSame(hutch, hen.hutch);
+        assertEquals(1, hen.nestBox);
+        assertSame(hen, hutch.getNestBox(1).animal);
     }
 
     @Test
@@ -230,6 +254,12 @@ class AnimalClientSyncPatchesTest implements UnitTest {
                         },
                         0);
         return hits[0];
+    }
+
+    private static void setField(Object target, String name, Object value) throws Exception {
+        Field field = target.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(target, value);
     }
 
     private static Unsafe unsafe() throws Exception {
