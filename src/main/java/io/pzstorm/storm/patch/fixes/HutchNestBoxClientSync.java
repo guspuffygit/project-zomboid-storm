@@ -19,6 +19,13 @@ import zombie.network.packets.character.AnimalPacket;
  * <p>{@link #releaseStaleNest} runs first. A hen that moves inside leaves her own slot and drops
  * her index. A hen whose slot holds another animal only drops her index, so vanilla never touches
  * the slot.
+ *
+ * <p>{@code NestBox.load} builds a fresh hen from the chunk bytes even on a client, where {@code
+ * IsoHutch.load} already skips the coop's inside animals. That copy never joins the client's animal
+ * manager, so it stays in the slot after the real hen arrives elsewhere and the client shows her
+ * twice. {@link #dropLoadedNestHen} puts the slot back to what it held before the load. The
+ * server's update for the hen places her in the slot, because every location-1 packet and response
+ * carries her nest box index.
  */
 public final class HutchNestBoxClientSync {
 
@@ -78,5 +85,27 @@ public final class HutchNestBoxClientSync {
                     "HutchNestBoxClientSync: checking a hen's nest box failed",
                     t);
         }
+    }
+
+    /** Exit advice of {@code IsoHutch.NestBox.load}. {@code prior} is the slot before the load. */
+    public static void dropLoadedNestHen(Object boxRef, Object prior) {
+        if (!(boxRef instanceof IsoHutch.NestBox box)
+                || box.animal == null
+                || box.animal == prior
+                || !GameClient.client) {
+            return;
+        }
+        try {
+            restoreSlot(box, prior);
+        } catch (Throwable t) {
+            AnimalOidContinuity.logThrottled(
+                    "nest-client-load",
+                    "HutchNestBoxClientSync: dropping a loaded nest hen failed",
+                    t);
+        }
+    }
+
+    static void restoreSlot(IsoHutch.NestBox box, Object prior) {
+        box.animal = prior instanceof IsoAnimal hen ? hen : null;
     }
 }

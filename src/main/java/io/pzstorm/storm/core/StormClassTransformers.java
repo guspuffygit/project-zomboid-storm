@@ -71,6 +71,7 @@ import io.pzstorm.storm.patch.fixes.EggHatchHutchFallbackPatch;
 import io.pzstorm.storm.patch.fixes.FactionChangeTitleChatPatch;
 import io.pzstorm.storm.patch.fixes.GameServerStartPMChatPatch;
 import io.pzstorm.storm.patch.fixes.HutchDirtRateFixPatch;
+import io.pzstorm.storm.patch.fixes.HutchNestBoxClientLoadPatch;
 import io.pzstorm.storm.patch.fixes.HutchNestBoxClientSyncPatch;
 import io.pzstorm.storm.patch.fixes.HutchNestBoxExitFallbackPatch;
 import io.pzstorm.storm.patch.fixes.HutchNestBoxReleasePatch;
@@ -500,6 +501,7 @@ public class StormClassTransformers {
             registerTransformer(new SteamProfileNameCachePatch());
             registerTransformer(new ZLoggerSizeCheckPatch());
             registerTransformer(new HutchNestBoxClientSyncPatch());
+            registerTransformer(new HutchNestBoxClientLoadPatch());
         }
         registerTransformer(new DebugLogPatch());
         registerTransformer(new DebugLogStreamFormatPatch());

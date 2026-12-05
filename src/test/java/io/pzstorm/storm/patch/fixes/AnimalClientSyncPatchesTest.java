@@ -30,9 +30,9 @@ import zombie.vehicles.BaseVehicle;
 
 /**
  * Verifies that {@link AnimalDropBroadcastPatch}, {@link AnimalLoadOidPatch}, {@link
- * AnimalChunkUnloadReleasePatch}, {@link AnimalCellLoadAdoptPatch}, {@link AnimalHeldAdoptPatch}
- * and {@link AnimalHolderDetachPatch} weave their helpers into the intended methods only, and
- * checks the drop-broadcast decision.
+ * AnimalChunkUnloadReleasePatch}, {@link AnimalCellLoadAdoptPatch}, {@link AnimalHeldAdoptPatch},
+ * {@link AnimalHolderDetachPatch} and the hutch nest-box client patches weave their helpers into
+ * the intended methods only, and checks the drop-broadcast decision.
  */
 class AnimalClientSyncPatchesTest implements UnitTest {
 
@@ -239,6 +239,49 @@ class AnimalClientSyncPatchesTest implements UnitTest {
         HutchNestBoxClientSync.releaseStaleNest(new Object(), new Object());
         HutchNestBoxClientSync.releaseStaleNest(hen, new Object());
         assertEquals(2, hen.nestBox);
+    }
+
+    @Test
+    void nestClientLoadHooksOnlyNestBoxLoad() throws Exception {
+        byte[] raw = readClassBytes("zombie/iso/objects/IsoHutch$NestBox.class");
+        byte[] transformed = new HutchNestBoxClientLoadPatch().transform(raw);
+        assertNotNull(transformed);
+
+        assertEquals(0, countCalls(raw, NEST_CLIENT_HELPER, null, null));
+        assertEquals(
+                1,
+                countCalls(transformed, NEST_CLIENT_HELPER, "load", "(Ljava/nio/ByteBuffer;I)V"));
+        assertEquals(1, countCalls(transformed, NEST_CLIENT_HELPER, null, null));
+    }
+
+    @Test
+    void loadedNestHenGivesTheSlotBack() throws Exception {
+        IsoHutch hutch = (IsoHutch) unsafe().allocateInstance(IsoHutch.class);
+        IsoHutch.NestBox box = hutch.new NestBox(0);
+        IsoAnimal registered = (IsoAnimal) unsafe().allocateInstance(IsoAnimal.class);
+
+        box.animal = (IsoAnimal) unsafe().allocateInstance(IsoAnimal.class);
+        HutchNestBoxClientSync.restoreSlot(box, null);
+        assertNull(box.animal, "a fresh box drops the hen built from chunk bytes");
+
+        box.animal = (IsoAnimal) unsafe().allocateInstance(IsoAnimal.class);
+        HutchNestBoxClientSync.restoreSlot(box, registered);
+        assertSame(registered, box.animal, "a reused box keeps the hen the server placed");
+    }
+
+    @Test
+    void nestClientLoadIgnoresBadInput() throws Exception {
+        IsoHutch hutch = (IsoHutch) unsafe().allocateInstance(IsoHutch.class);
+        IsoHutch.NestBox box = hutch.new NestBox(0);
+        HutchNestBoxClientSync.dropLoadedNestHen(null, null);
+        HutchNestBoxClientSync.dropLoadedNestHen(new Object(), null);
+        HutchNestBoxClientSync.dropLoadedNestHen(box, null);
+        assertNull(box.animal);
+
+        IsoAnimal hen = (IsoAnimal) unsafe().allocateInstance(IsoAnimal.class);
+        box.animal = hen;
+        HutchNestBoxClientSync.dropLoadedNestHen(box, hen);
+        assertSame(hen, box.animal, "a load without a hen leaves the slot alone");
     }
 
     @Test
