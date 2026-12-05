@@ -1,0 +1,266 @@
+package io.pzstorm.storm.advice.apop;
+
+import static io.pzstorm.storm.logging.StormLogger.LOGGER;
+
+import io.pzstorm.storm.metrics.AnimalSpawnMetrics;
+import java.io.File;
+import java.io.OutputStream;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.nio.ByteBuffer;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import zombie.ZomboidFileSystem;
+import zombie.core.Core;
+
+/**
+ * Storm's {@code apop_X_Y.bin} write and load-failure handling for {@code AnimalCell}.
+ *
+ * <p>Saves serialize into {@link ThreadSliceBuffer} first, then write a temp file and rename it
+ * over the live file. A throw anywhere leaves the live file untouched.
+ *
+ * <p>When a load of an existing file fails, the cell holds no animals for the rest of the session.
+ * Whatever a failed load parsed before it threw is unreliable, so it is released rather than kept.
+ * The live file is copied aside as {@code .bad-<timestamp>}, the load reports success so vanilla
+ * skips its wild spawn, and the cell is quarantined. A quarantined cell never writes its live file.
+ * Animals that enter it during the session go to {@code apop_X_Y.bin.quarantine}, and the next boot
+ * retries the live file. A zero-byte file holds nothing to protect, so its cell skips the wild
+ * spawn and the copy, and saves normally.
+ */
+public final class ApopCellFiles {
+
+    public static final int VANILLA = 0;
+    public static final int DONE = 1;
+    public static final int FAILED = 2;
+
+    /** Size of a serialized cell with no animals and no tracks: version int + 1024 empty chunks. */
+    private static final int EMPTY_CELL_BYTES = 4 + 1024 * 4;
+
+    private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
+
+    private static final Set<Long> QUARANTINED = ConcurrentHashMap.newKeySet();
+
+    /**
+     * Vanilla serialized saves under {@code SliceBufferLock}; the main and hook threads still race.
+     */
+    private static final Object SAVE_LOCK = new Object();
+
+    private static volatile Method saveMethod;
+    private static volatile Method chunkRelease;
+    private static volatile boolean reflectionFailed;
+
+    private ApopCellFiles() {}
+
+    /**
+     * Replaces {@code AnimalCell.save()}.
+     *
+     * @return {@link #VANILLA} to let the vanilla body run, {@link #DONE}, or {@link #FAILED} when
+     *     nothing was written and the cell must be saved again later
+     */
+    public static int save(Object cell, boolean loaded, int x, int y) {
+        Method serialize = saveMethod(cell.getClass());
+        if (serialize == null) {
+            return VANILLA;
+        }
+        if (!loaded || Core.getInstance().isNoSave()) {
+            return DONE;
+        }
+        String live = liveFileName(x, y);
+        boolean quarantined = QUARANTINED.contains(key(x, y));
+        ByteBuffer buffer = ThreadSliceBuffer.get();
+        synchronized (SAVE_LOCK) {
+            buffer.clear();
+            try {
+                serialize.invoke(cell, buffer);
+            } catch (Throwable t) {
+                AnimalSpawnMetrics.recordCellSaveFailed();
+                LOGGER.error(
+                        "Animal cell {},{} failed to serialize; {} left unchanged",
+                        x,
+                        y,
+                        live,
+                        unwrap(t));
+                return FAILED;
+            }
+            if (quarantined) {
+                if (buffer.position() <= EMPTY_CELL_BYTES) {
+                    return DONE;
+                }
+                live += ".quarantine";
+            }
+            return writeAtomically(Path.of(live), buffer) ? DONE : FAILED;
+        }
+    }
+
+    /**
+     * Runs after {@code AnimalCell.load(String)} returned {@code false}.
+     *
+     * @return {@code true} when the file existed, so the cell was emptied and the load must report
+     *     success to keep vanilla from spawning wild animals over it
+     */
+    public static boolean onLoadFailed(String fileName, int x, int y, Object[] chunks) {
+        try {
+            File file = new File(fileName);
+            if (!file.isFile()) {
+                return false;
+            }
+            long length = file.length();
+            int dropped = emptyChunks(chunks);
+            AnimalSpawnMetrics.recordCellLoadFailed(length == 0);
+            if (length > 0) {
+                QUARANTINED.add(key(x, y));
+                String copy = copyAside(file.toPath());
+                LOGGER.error(
+                        "Animal cell {},{}: {} ({} bytes) exists but failed to load. Kept it and"
+                                + " copied it to {}. The cell holds no animals this session"
+                                + " ({} partially read chunk(s) dropped), skips wild spawning, and"
+                                + " saves only to {}.quarantine; the next boot retries the file.",
+                        x,
+                        y,
+                        fileName,
+                        length,
+                        copy,
+                        dropped,
+                        fileName);
+            } else {
+                LOGGER.error(
+                        "Animal cell {},{}: {} is empty, left by an interrupted save. The cell"
+                                + " starts empty without wild spawning and saves normally.",
+                        x,
+                        y,
+                        fileName);
+            }
+            return true;
+        } catch (Throwable t) {
+            LOGGER.error("Animal cell {},{}: load-failure handling threw", x, y, t);
+            return false;
+        }
+    }
+
+    private static boolean writeAtomically(Path target, ByteBuffer buffer) {
+        Path tmp =
+                target.resolveSibling(
+                        target.getFileName() + ".tmp" + Thread.currentThread().threadId());
+        try {
+            try (OutputStream out = Files.newOutputStream(tmp)) {
+                out.write(buffer.array(), 0, buffer.position());
+            }
+            try {
+                Files.move(
+                        tmp,
+                        target,
+                        StandardCopyOption.ATOMIC_MOVE,
+                        StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+            return true;
+        } catch (Throwable t) {
+            AnimalSpawnMetrics.recordCellSaveFailed();
+            LOGGER.error("Failed to write {}; the previous file is left unchanged", target, t);
+            try {
+                Files.deleteIfExists(tmp);
+            } catch (Throwable ignored) {
+                // the temp file is harmless and is overwritten by the next save
+            }
+            return false;
+        }
+    }
+
+    private static String copyAside(Path live) {
+        try {
+            String prefix = live.getFileName() + ".bad-";
+            try (DirectoryStream<Path> siblings =
+                    Files.newDirectoryStream(live.getParent(), prefix + "*")) {
+                for (Path sibling : siblings) {
+                    if (Files.mismatch(sibling, live) == -1L) {
+                        return sibling + " (identical copy already present)";
+                    }
+                }
+            }
+            Path copy = live.resolveSibling(prefix + LocalDateTime.now().format(STAMP));
+            Files.copy(live, copy, StandardCopyOption.REPLACE_EXISTING);
+            return copy.toString();
+        } catch (Throwable t) {
+            LOGGER.error("Failed to copy {} aside", live, t);
+            return "<copy failed>";
+        }
+    }
+
+    private static int emptyChunks(Object[] chunks) {
+        if (chunks == null) {
+            return 0;
+        }
+        int dropped = 0;
+        for (int i = 0; i < chunks.length; i++) {
+            Object chunk = chunks[i];
+            if (chunk == null) {
+                continue;
+            }
+            dropped++;
+            Method release = chunkReleaseMethod(chunk.getClass());
+            if (release != null) {
+                try {
+                    release.invoke(chunk);
+                } catch (Throwable t) {
+                    LOGGER.error("Failed to release a partially loaded animal chunk", unwrap(t));
+                }
+            }
+            chunks[i] = null;
+        }
+        return dropped;
+    }
+
+    private static String liveFileName(int x, int y) {
+        return ZomboidFileSystem.instance.getFileNameInCurrentSave(
+                "apop", "apop_" + x + "_" + y + ".bin");
+    }
+
+    private static long key(int x, int y) {
+        return ((long) x << 32) | (y & 0xFFFFFFFFL);
+    }
+
+    private static Method saveMethod(Class<?> cellClass) {
+        Method m = saveMethod;
+        if (m == null && !reflectionFailed) {
+            try {
+                m = cellClass.getDeclaredMethod("save", ByteBuffer.class);
+                m.setAccessible(true);
+                saveMethod = m;
+            } catch (Throwable t) {
+                reflectionFailed = true;
+                LOGGER.error(
+                        "AnimalCell.save(ByteBuffer) not found; apop saves fall back to vanilla",
+                        t);
+            }
+        }
+        return m;
+    }
+
+    private static Method chunkReleaseMethod(Class<?> chunkClass) {
+        Method m = chunkRelease;
+        if (m == null) {
+            try {
+                m = chunkClass.getDeclaredMethod("release");
+                m.setAccessible(true);
+                chunkRelease = m;
+            } catch (Throwable t) {
+                LOGGER.error("AnimalChunk.release() not found", t);
+            }
+        }
+        return m;
+    }
+
+    private static Throwable unwrap(Throwable t) {
+        return t instanceof InvocationTargetException ite && ite.getCause() != null
+                ? ite.getCause()
+                : t;
+    }
+}

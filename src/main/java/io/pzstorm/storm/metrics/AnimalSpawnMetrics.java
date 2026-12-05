@@ -115,6 +115,29 @@ public final class AnimalSpawnMetrics {
     private static final CounterDataPoint CELL_FROM_FILE = CELL_LOADS.labelValues("from_file");
     private static final CounterDataPoint CELL_FRESH = CELL_LOADS.labelValues("fresh");
 
+    private static final Counter CELL_LOAD_FAILED =
+            Counter.builder()
+                    .name("pz_animal_cell_load_failed_total")
+                    .help(
+                            "apop_x_y.bin files that existed but failed to load. unreadable = the"
+                                    + " file holds bytes, so the cell was kept empty and quarantined"
+                                    + " for the session; empty = a 0-byte file left by an interrupted"
+                                    + " save. Neither spawns wild animals.")
+                    .labelNames("reason")
+                    .register(StormPrometheus.registry());
+
+    private static final CounterDataPoint CELL_LOAD_UNREADABLE =
+            CELL_LOAD_FAILED.labelValues("unreadable");
+    private static final CounterDataPoint CELL_LOAD_EMPTY = CELL_LOAD_FAILED.labelValues("empty");
+
+    private static final Counter CELL_SAVE_FAILED =
+            Counter.builder()
+                    .name("pz_animal_cell_save_failed_total")
+                    .help(
+                            "apop_x_y.bin saves that failed to serialize or write. The previous file"
+                                    + " is left unchanged and the cell is saved again later.")
+                    .register(StormPrometheus.registry());
+
     private static final Counter VIRTUAL_REGISTERED =
             Counter.builder()
                     .name("pz_animal_virtual_registered_total")
@@ -299,6 +322,24 @@ public final class AnimalSpawnMetrics {
         } else {
             CELL_FRESH.inc();
         }
+    }
+
+    public static void recordCellLoadFailed(boolean emptyFile) {
+        if (!GameServer.server) {
+            return;
+        }
+        if (emptyFile) {
+            CELL_LOAD_EMPTY.inc();
+        } else {
+            CELL_LOAD_UNREADABLE.inc();
+        }
+    }
+
+    public static void recordCellSaveFailed() {
+        if (!GameServer.server) {
+            return;
+        }
+        CELL_SAVE_FAILED.inc();
     }
 
     /**

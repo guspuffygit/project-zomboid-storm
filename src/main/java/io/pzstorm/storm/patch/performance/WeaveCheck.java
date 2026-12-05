@@ -66,6 +66,24 @@ public final class WeaveCheck {
      */
     public static int countFieldWrites(
             byte[] classBytes, String method, String descriptor, String owner, String field) {
+        return countFieldAccess(classBytes, method, descriptor, owner, field, true);
+    }
+
+    /**
+     * Counts {@code GETFIELD}/{@code GETSTATIC} reads of {@code owner.field} like {@link #count}.
+     */
+    public static int countFieldReads(
+            byte[] classBytes, String method, String descriptor, String owner, String field) {
+        return countFieldAccess(classBytes, method, descriptor, owner, field, false);
+    }
+
+    private static int countFieldAccess(
+            byte[] classBytes,
+            String method,
+            String descriptor,
+            String owner,
+            String field,
+            boolean writes) {
         int[] count = {0};
         new ClassReader(classBytes)
                 .accept(
@@ -93,7 +111,7 @@ public final class WeaveCheck {
                                         boolean write =
                                                 opcode == Opcodes.PUTFIELD
                                                         || opcode == Opcodes.PUTSTATIC;
-                                        if (write
+                                        if (write == writes
                                                 && owner.equals(insnOwner)
                                                 && field.equals(insnName)) {
                                             count[0]++;

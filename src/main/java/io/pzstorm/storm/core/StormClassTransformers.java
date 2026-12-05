@@ -47,6 +47,7 @@ import io.pzstorm.storm.patch.events.OnDeathTriggerPatch;
 import io.pzstorm.storm.patch.fixes.ActionGroupSyncPatch;
 import io.pzstorm.storm.patch.fixes.ActionStateContainerPatch;
 import io.pzstorm.storm.patch.fixes.AdvancedAnimatorMissingFolderPatch;
+import io.pzstorm.storm.patch.fixes.AnimalCellSafeIoPatch;
 import io.pzstorm.storm.patch.fixes.AnimalDataGrowWaterGuardPatch;
 import io.pzstorm.storm.patch.fixes.AnimalIgnoredTroughExpiryPatch;
 import io.pzstorm.storm.patch.fixes.AnimalWaterSourceFailoverPatch;
@@ -85,6 +86,7 @@ import io.pzstorm.storm.patch.fixes.RequestDataManagerFixPatch;
 import io.pzstorm.storm.patch.fixes.SafehouseSpawnCenterFixPatch;
 import io.pzstorm.storm.patch.fixes.ServerCellRecalcCrashGuardPatch;
 import io.pzstorm.storm.patch.fixes.SitOnFurnitureBoxedInChairPatch;
+import io.pzstorm.storm.patch.fixes.SliceBufferPrivatePatch;
 import io.pzstorm.storm.patch.fixes.SpriteConfigFixPatch;
 import io.pzstorm.storm.patch.fixes.SyncZonePacketSafehouseGuardPatch;
 import io.pzstorm.storm.patch.fixes.TransactionManagerPatch;
@@ -836,6 +838,27 @@ public class StormClassTransformers {
             registerTransformer(new AnimalZoneSpawnMetricsPatch());
             registerTransformer(new AnimalVirtualRegisterMetricsPatch());
             registerTransformer(new AnimalCellLoadMetricsPatch());
+            registerTransformer(new AnimalCellSafeIoPatch());
+            registerTransformer(
+                    new SliceBufferPrivatePatch(
+                            "zombie.characters.animals.AnimalCell",
+                            new SliceBufferPrivatePatch.Site("load", "(Ljava/lang/String;)Z", 1)));
+            registerTransformer(
+                    new SliceBufferPrivatePatch(
+                            "zombie.ReanimatedPlayers",
+                            new SliceBufferPrivatePatch.Site("saveReanimatedPlayers", "()V", 1)));
+            registerTransformer(
+                    new SliceBufferPrivatePatch(
+                            "zombie.worldMap.WorldMapVisitedServer",
+                            new SliceBufferPrivatePatch.Site(
+                                    "loadUser", "(Lzombie/network/IConnection;)V", 1),
+                            new SliceBufferPrivatePatch.Site(
+                                    "saveUser", "(Ljava/lang/String;)V", 1)));
+            registerTransformer(
+                    new SliceBufferPrivatePatch(
+                            "zombie.worldMap.network.WorldMapServer",
+                            new SliceBufferPrivatePatch.Site("writeSavefile", "()V", 1),
+                            new SliceBufferPrivatePatch.Site("readSavefile", "()V", 1)));
             registerTransformer(new AnimalRealizeMetricsPatch());
             registerTransformer(new RanchAnimalSpawnMetricsPatch());
             registerTransformer(new IsoChunkAddCorpsesPatch());
