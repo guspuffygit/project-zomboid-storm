@@ -1,5 +1,7 @@
 package io.pzstorm.storm.metrics;
 
+import io.prometheus.metrics.core.datapoints.CounterDataPoint;
+import io.prometheus.metrics.core.metrics.Counter;
 import io.prometheus.metrics.core.metrics.Histogram;
 
 public final class AnimalSyncMetrics {
@@ -11,9 +13,38 @@ public final class AnimalSyncMetrics {
                     .nativeOnly()
                     .register(StormPrometheus.registry());
 
+    private static final Counter REQUESTS =
+            Counter.builder()
+                    .name("storm_animal_sync_requests_total")
+                    .help(
+                            "Animal ids clients asked the server to send in full. received = ids in"
+                                    + " client request packets; answered = ids put in a reply; deferred"
+                                    + " = ids past the per-packet cap kept for the next frame;"
+                                    + " skipped_recent = ids answered to that client within the last"
+                                    + " 1.5 s; skipped_gone = ids no longer in the animal map.")
+                    .labelNames("outcome")
+                    .register(StormPrometheus.registry());
+
+    private static final CounterDataPoint RECEIVED = REQUESTS.labelValues("received");
+    private static final CounterDataPoint ANSWERED = REQUESTS.labelValues("answered");
+    private static final CounterDataPoint DEFERRED = REQUESTS.labelValues("deferred");
+    private static final CounterDataPoint SKIPPED_RECENT = REQUESTS.labelValues("skipped_recent");
+    private static final CounterDataPoint SKIPPED_GONE = REQUESTS.labelValues("skipped_gone");
+
     private AnimalSyncMetrics() {}
 
     public static void recordNanos(long nanos) {
         CALL_DURATION.observe(nanos / 1e9);
+    }
+
+    public static void recordRequestsReceived(int count) {
+        RECEIVED.inc(count);
+    }
+
+    public static void recordRequestBatch(int answered, int deferred, int recent, int gone) {
+        ANSWERED.inc(answered);
+        DEFERRED.inc(deferred);
+        SKIPPED_RECENT.inc(recent);
+        SKIPPED_GONE.inc(gone);
     }
 }
