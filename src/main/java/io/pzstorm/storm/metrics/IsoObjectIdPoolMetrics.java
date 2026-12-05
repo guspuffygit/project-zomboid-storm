@@ -108,7 +108,9 @@ public final class IsoObjectIdPoolMetrics {
                                     + " (also counted as oid_restored or oid_evicted); nest_unload_released ="
                                     + " a nest-box hen's onlineID was freed when her coop left the world;"
                                     + " nest_destroy_released = a nest-box hen was set loose when her coop was"
-                                    + " destroyed.")
+                                    + " destroyed; gone_not_readded = an animal deleted during its own tick"
+                                    + " (grow, death) was kept out of the animal map; trailer_grow_released"
+                                    + " = the parent of an animal that grew up in a trailer was unregistered.")
                     .labelNames("action")
                     .register(StormPrometheus.registry());
 
@@ -141,6 +143,11 @@ public final class IsoObjectIdPoolMetrics {
             ANIMAL_CLIENT_SYNC_FIXES.labelValues("nest_unload_released");
     private static final CounterDataPoint NEST_DESTROY_RELEASED =
             ANIMAL_CLIENT_SYNC_FIXES.labelValues("nest_destroy_released");
+
+    private static final CounterDataPoint GONE_NOT_READDED =
+            ANIMAL_CLIENT_SYNC_FIXES.labelValues("gone_not_readded");
+    private static final CounterDataPoint TRAILER_GROW_RELEASED =
+            ANIMAL_CLIENT_SYNC_FIXES.labelValues("trailer_grow_released");
 
     private IsoObjectIdPoolMetrics() {}
 
@@ -222,6 +229,14 @@ public final class IsoObjectIdPoolMetrics {
 
     public static void recordAnimalNestReleasedOnDestroy(int count) {
         NEST_DESTROY_RELEASED.inc(count);
+    }
+
+    public static void recordAnimalGoneNotReadded() {
+        GONE_NOT_READDED.inc();
+    }
+
+    public static void recordAnimalTrailerGrowReleased() {
+        TRAILER_GROW_RELEASED.inc();
     }
 
     private static int zombiePoolSize() {

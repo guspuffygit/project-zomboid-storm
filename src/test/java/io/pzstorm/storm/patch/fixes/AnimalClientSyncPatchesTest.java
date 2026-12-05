@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.pzstorm.storm.UnitTest;
 import java.io.InputStream;
 import java.lang.reflect.Field;
+import java.util.ArrayList;
 import net.bytebuddy.jar.asm.ClassReader;
 import net.bytebuddy.jar.asm.ClassVisitor;
 import net.bytebuddy.jar.asm.MethodVisitor;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import sun.misc.Unsafe;
+import zombie.characters.animals.IsoAnimal;
 import zombie.inventory.types.AnimalInventoryItem;
 import zombie.network.GameServer;
 
@@ -31,6 +33,8 @@ class AnimalClientSyncPatchesTest implements UnitTest {
     private static final String OID_HELPER = "io/pzstorm/storm/patch/fixes/AnimalOidContinuity";
     private static final String HELD_HELPER = "io/pzstorm/storm/patch/fixes/AnimalHeldInventory";
     private static final String DETACH_HELPER = "io/pzstorm/storm/patch/fixes/AnimalHolderDetach";
+    private static final String TRAILER_GROW_HELPER =
+            "io/pzstorm/storm/patch/fixes/AnimalTrailerGrowRelease";
 
     private static final String ADD_ITEM_DESC =
             "(Lzombie/inventory/InventoryItem;FFFZZ)Lzombie/inventory/InventoryItem;";
@@ -110,6 +114,44 @@ class AnimalClientSyncPatchesTest implements UnitTest {
         assertEquals(0, countCalls(raw, HELD_HELPER, null, null));
         assertEquals(1, countCalls(transformed, HELD_HELPER, "sendPlayerConnected", null));
         assertEquals(1, countCalls(transformed, HELD_HELPER, null, null));
+    }
+
+    @Test
+    void trailerGrowPatchHooksOnlyGrow() throws Exception {
+        byte[] raw = readClassBytes("zombie/characters/animals/datas/AnimalData.class");
+        byte[] transformed = new AnimalTrailerGrowReleasePatch().transform(raw);
+        assertNotNull(transformed);
+
+        assertEquals(0, countCalls(raw, TRAILER_GROW_HELPER, null, null));
+        assertEquals(
+                1, countCalls(transformed, TRAILER_GROW_HELPER, "grow", "(Ljava/lang/String;)V"));
+        assertEquals(1, countCalls(transformed, TRAILER_GROW_HELPER, null, null));
+    }
+
+    @Test
+    void trailerGrowChainsAfterTheGrowGuard() throws Exception {
+        byte[] data = readClassBytes("zombie/characters/animals/datas/AnimalData.class");
+        data = new AnimalDataGrowWaterGuardPatch().transform(data);
+        data = new AnimalTrailerGrowReleasePatch().transform(data);
+        assertEquals(1, countCalls(data, TRAILER_GROW_HELPER, "grow", "(Ljava/lang/String;)V"));
+    }
+
+    @Test
+    void trailerGrowReleaseIgnoresBadInput() {
+        GameServer.server = false;
+        AnimalTrailerGrowRelease.releaseReplacedParent(new Object());
+        GameServer.server = true;
+        AnimalTrailerGrowRelease.releaseReplacedParent(null);
+        AnimalTrailerGrowRelease.releaseReplacedParent(new Object());
+    }
+
+    @Test
+    void parentStillInTheTrailerOrAloneIsNotReplaced() {
+        Object parent = new Object();
+        assertFalse(AnimalTrailerGrowRelease.wasReplaced(new ArrayList<>(), parent, 7));
+        ArrayList<IsoAnimal> trailer = new ArrayList<>();
+        trailer.add(null);
+        assertFalse(AnimalTrailerGrowRelease.wasReplaced(trailer, parent, 7));
     }
 
     @Test

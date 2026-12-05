@@ -92,4 +92,21 @@ class IsoAnimalMapInvariantTest implements UnitTest {
         assertTrue(IsoAnimalMapInvariant.isRetired(parent));
         assertFalse(IsoAnimalMapInvariant.isRetired(sibling));
     }
+
+    @Test
+    void animalWithNothingHoldingItIsGone() {
+        assertTrue(IsoAnimalMapInvariant.isGone(false, false, false, false, false, false));
+    }
+
+    @Test
+    void anyHolderKeepsTheAnimalRegistered() {
+        assertFalse(IsoAnimalMapInvariant.isGone(true, false, false, false, false, false), "world");
+        assertFalse(
+                IsoAnimalMapInvariant.isGone(false, true, false, false, false, false), "square");
+        assertFalse(
+                IsoAnimalMapInvariant.isGone(false, false, true, false, false, false), "trailer");
+        assertFalse(IsoAnimalMapInvariant.isGone(false, false, false, true, false, false), "coop");
+        assertFalse(IsoAnimalMapInvariant.isGone(false, false, false, false, true, false), "held");
+        assertFalse(IsoAnimalMapInvariant.isGone(false, false, false, false, false, true), "hook");
+    }
 }

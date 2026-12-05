@@ -5,8 +5,10 @@ import java.util.Collections;
 import java.util.Set;
 import java.util.WeakHashMap;
 import zombie.characters.animals.IsoAnimal;
+import zombie.iso.objects.IsoHutch;
 import zombie.network.GameServer;
 import zombie.popman.animal.AnimalInstanceManager;
+import zombie.vehicles.BaseVehicle;
 
 /**
  * Pure logic behind {@link IsoAnimalRegistryFixPatch}: enforce the invariant {@code
@@ -59,6 +61,17 @@ import zombie.popman.animal.AnimalInstanceManager;
  * </ul>
  *
  * <p>Both healing paths are exported as Prometheus counters (see {@link IsoObjectIdPoolMetrics}).
+ *
+ * <h2>Animals that leave during their own tick</h2>
+ *
+ * <p>Some animals are deleted inside their own {@code update()}: a grow in the world deletes the
+ * parent, a death runs {@code IsoDeadBody} → {@code IsoAnimal.remove()}, and vanilla's
+ * chickenpocalypse check deletes the parent. Nothing ticks them again, but the exit advice of that
+ * same call would put them back under their old id, where they stay until restart. {@link #isGone}
+ * skips an animal that ends its tick with nothing holding it: not in the world, not on a square,
+ * and not in a trailer, a coop, a player's or container's item, or on a butcher hook. Every tick
+ * source of a live animal leaves at least one of those set, so the virtualize ⇄ re-realize case
+ * above still heals.
  *
  * <p>The decision logic ({@link #decideAction}) is split out from the I/O ({@link #ensureMapEntry})
  * so it can be unit-tested without game classes on the classpath.
@@ -142,10 +155,64 @@ public final class IsoAnimalMapInvariant {
             return;
         }
         try {
-            enforce((IsoAnimal) animalRef);
+            IsoAnimal self = (IsoAnimal) animalRef;
+            if (isGone(self)) {
+                recordGoneSkip(self);
+                return;
+            }
+            enforce(self);
         } catch (Throwable t) {
             AnimalOidContinuity.logThrottled(
                     "invariant", "IsoAnimalMapInvariant: map check failed", t);
+        }
+    }
+
+    /** True when nothing holds {@code animal} any more, so no tick will reach it again. */
+    static boolean isGone(IsoAnimal animal) {
+        return isGone(
+                animal.isExistInTheWorld(),
+                animal.getCurrentSquare() != null,
+                isInTrailer(animal),
+                isInHutch(animal),
+                AnimalOidContinuity.isLiveHeld(animal),
+                animal.isOnHook() && animal.getHook() != null);
+    }
+
+    static boolean isGone(
+            boolean inWorld,
+            boolean onSquare,
+            boolean inTrailer,
+            boolean inHutch,
+            boolean held,
+            boolean onHook) {
+        return !(inWorld || onSquare || inTrailer || inHutch || held || onHook);
+    }
+
+    private static boolean isInTrailer(IsoAnimal animal) {
+        BaseVehicle vehicle = animal.getVehicle();
+        return vehicle != null && vehicle.getAnimals().contains(animal);
+    }
+
+    /**
+     * Inside the coop or in a nest box. {@code hutch} alone is not enough, because an animal that
+     * belongs to a coop keeps it while it roams outside.
+     */
+    private static boolean isInHutch(IsoAnimal animal) {
+        IsoHutch hutch = animal.hutch;
+        if (hutch == null) {
+            return false;
+        }
+        if (hutch.animalInside.containsValue(animal)) {
+            return true;
+        }
+        IsoHutch.NestBox box = animal.nestBox > -1 ? hutch.getNestBox(animal.nestBox) : null;
+        return box != null && box.animal == animal;
+    }
+
+    private static void recordGoneSkip(IsoAnimal self) {
+        AnimalInstanceManager manager = AnimalInstanceManager.getInstance();
+        if (manager != null && manager.get(self.getOnlineID()) != self) {
+            IsoObjectIdPoolMetrics.recordAnimalGoneNotReadded();
         }
     }
 
