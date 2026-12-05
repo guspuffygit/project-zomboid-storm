@@ -1,0 +1,168 @@
+package io.pzstorm.storm.patch.fixes;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.pzstorm.storm.UnitTest;
+import java.io.InputStream;
+import java.lang.reflect.Field;
+import net.bytebuddy.jar.asm.ClassReader;
+import net.bytebuddy.jar.asm.ClassVisitor;
+import net.bytebuddy.jar.asm.MethodVisitor;
+import net.bytebuddy.jar.asm.Opcodes;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import sun.misc.Unsafe;
+import zombie.inventory.types.AnimalInventoryItem;
+import zombie.network.GameServer;
+
+/**
+ * Verifies that {@link AnimalDropBroadcastPatch}, {@link AnimalItemOidPatch}, {@link
+ * AnimalChunkUnloadReleasePatch} and {@link AnimalHolderDetachPatch} weave their helpers into the
+ * intended methods only, and checks the drop-broadcast decision.
+ */
+class AnimalClientSyncPatchesTest implements UnitTest {
+
+    private static final String DROP_HELPER = "io/pzstorm/storm/patch/fixes/AnimalDropBroadcast";
+    private static final String OID_HELPER = "io/pzstorm/storm/patch/fixes/AnimalOidContinuity";
+    private static final String DETACH_HELPER = "io/pzstorm/storm/patch/fixes/AnimalHolderDetach";
+
+    private static final String ADD_ITEM_DESC =
+            "(Lzombie/inventory/InventoryItem;FFFZZ)Lzombie/inventory/InventoryItem;";
+    private static final String ADD_STRING_DESC =
+            "(Ljava/lang/String;FFFZZ)Lzombie/inventory/InventoryItem;";
+
+    private boolean savedServerFlag;
+
+    /** {@code GameServer.server} is process-wide, so every test puts it back. */
+    @BeforeEach
+    void captureState() {
+        savedServerFlag = GameServer.server;
+    }
+
+    @AfterEach
+    void restoreState() {
+        GameServer.server = savedServerFlag;
+    }
+
+    @Test
+    void dropPatchHooksOnlyTheItemOverloadWithTransmit() throws Exception {
+        byte[] raw = readClassBytes("zombie/iso/IsoGridSquare.class");
+        byte[] transformed = new AnimalDropBroadcastPatch().transform(raw);
+        assertNotNull(transformed);
+
+        assertEquals(0, countCalls(raw, DROP_HELPER, "AddWorldInventoryItem", ADD_ITEM_DESC));
+        assertEquals(
+                1, countCalls(transformed, DROP_HELPER, "AddWorldInventoryItem", ADD_ITEM_DESC));
+        assertEquals(
+                0, countCalls(transformed, DROP_HELPER, "AddWorldInventoryItem", ADD_STRING_DESC));
+        assertEquals(
+                1,
+                countCalls(transformed, DROP_HELPER, "AddWorldInventoryItem", null),
+                "the 4- and 5-arg overloads delegate to the 6-arg one and must not be hooked");
+    }
+
+    @Test
+    void itemOidPatchHooksOnlyAnimalItemLoad() throws Exception {
+        byte[] raw = readClassBytes("zombie/inventory/types/AnimalInventoryItem.class");
+        byte[] transformed = new AnimalItemOidPatch().transform(raw);
+        assertNotNull(transformed);
+
+        assertEquals(0, countCalls(raw, OID_HELPER, "load", null));
+        assertEquals(1, countCalls(transformed, OID_HELPER, "load", "(Ljava/nio/ByteBuffer;I)V"));
+        assertEquals(0, countCalls(transformed, OID_HELPER, "save", null));
+        assertEquals(0, countCalls(transformed, OID_HELPER, "update", null));
+    }
+
+    @Test
+    void chunkUnloadPatchHooksOnlyNoArgRemoveFromWorld() throws Exception {
+        byte[] raw = readClassBytes("zombie/iso/IsoChunk.class");
+        byte[] transformed = new AnimalChunkUnloadReleasePatch().transform(raw);
+        assertNotNull(transformed);
+
+        assertEquals(0, countCalls(raw, OID_HELPER, "removeFromWorld", null));
+        assertEquals(1, countCalls(transformed, OID_HELPER, "removeFromWorld", "()V"));
+        assertEquals(1, countCalls(transformed, OID_HELPER, null, null));
+    }
+
+    @Test
+    void holderDetachHooksOnlyAnimalRemoveFromWorld() throws Exception {
+        byte[] raw = readClassBytes("zombie/characters/animals/IsoAnimal.class");
+        byte[] transformed = new AnimalHolderDetachPatch().transform(raw);
+        assertNotNull(transformed);
+
+        assertEquals(0, countCalls(raw, DETACH_HELPER, null, null));
+        assertEquals(1, countCalls(transformed, DETACH_HELPER, "removeFromWorld", "()V"));
+        assertEquals(1, countCalls(transformed, DETACH_HELPER, null, null));
+    }
+
+    @Test
+    void detachIgnoresNonAnimals() {
+        AnimalHolderDetach.detach(new Object());
+        AnimalHolderDetach.detach(null);
+    }
+
+    @Test
+    void dropBroadcastForcesOnlyAnimalItemsOnTheServer() throws Exception {
+        Object animalItem = unsafe().allocateInstance(AnimalInventoryItem.class);
+
+        GameServer.server = false;
+        assertFalse(AnimalDropBroadcast.shouldForce(animalItem));
+
+        GameServer.server = true;
+        assertTrue(AnimalDropBroadcast.shouldForce(animalItem));
+        assertFalse(AnimalDropBroadcast.shouldForce(new Object()));
+        assertFalse(AnimalDropBroadcast.shouldForce(null));
+    }
+
+    private byte[] readClassBytes(String resourcePath) throws Exception {
+        try (InputStream is = getClass().getClassLoader().getResourceAsStream(resourcePath)) {
+            assertNotNull(is, resourcePath + " must be on the test classpath");
+            return is.readAllBytes();
+        }
+    }
+
+    private static int countCalls(byte[] classBytes, String helper, String method, String desc) {
+        int[] hits = new int[1];
+        new ClassReader(classBytes)
+                .accept(
+                        new ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    int access,
+                                    String name,
+                                    String descriptor,
+                                    String signature,
+                                    String[] exceptions) {
+                                if ((method != null && !method.equals(name))
+                                        || (desc != null && !desc.equals(descriptor))) {
+                                    return null;
+                                }
+                                return new MethodVisitor(Opcodes.ASM9) {
+                                    @Override
+                                    public void visitMethodInsn(
+                                            int opcode,
+                                            String owner,
+                                            String mName,
+                                            String mDesc,
+                                            boolean isInterface) {
+                                        if (helper.equals(owner)) {
+                                            hits[0]++;
+                                        }
+                                    }
+                                };
+                            }
+                        },
+                        0);
+        return hits[0];
+    }
+
+    private static Unsafe unsafe() throws Exception {
+        Field field = Unsafe.class.getDeclaredField("theUnsafe");
+        field.setAccessible(true);
+        return (Unsafe) field.get(null);
+    }
+}

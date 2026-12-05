@@ -1,5 +1,6 @@
 package io.pzstorm.storm.metrics;
 
+import io.prometheus.metrics.core.datapoints.CounterDataPoint;
 import io.prometheus.metrics.core.metrics.Counter;
 import io.prometheus.metrics.core.metrics.GaugeWithCallback;
 import zombie.network.ServerMap;
@@ -86,6 +87,37 @@ public final class IsoObjectIdPoolMetrics {
                                     + " IsoPlayer.onlineId default of 1 and had never been registered.")
                     .register(StormPrometheus.registry());
 
+    private static final Counter ANIMAL_CLIENT_SYNC_FIXES =
+            Counter.builder()
+                    .name("storm_animal_client_sync_fix_total")
+                    .help(
+                            "Server-side repairs that keep clients' view of animals in step with the"
+                                    + " server. drop_broadcast = a put-down sent DropAnimal that vanilla"
+                                    + " skipped; oid_restored = an item-held animal got its saved onlineID"
+                                    + " back; oid_evicted = same, after moving a world animal off the slot;"
+                                    + " oid_kept_new = the saved onlineID was taken by an animal that cannot"
+                                    + " move; superseded = a stale copy of an animal was left unregistered;"
+                                    + " collision_moved = an animal moved to a fresh onlineID and clients were"
+                                    + " told to drop the old one; unload_released = a crated animal's"
+                                    + " onlineID was freed when its chunk unloaded.")
+                    .labelNames("action")
+                    .register(StormPrometheus.registry());
+
+    private static final CounterDataPoint DROP_BROADCAST =
+            ANIMAL_CLIENT_SYNC_FIXES.labelValues("drop_broadcast");
+    private static final CounterDataPoint OID_RESTORED =
+            ANIMAL_CLIENT_SYNC_FIXES.labelValues("oid_restored");
+    private static final CounterDataPoint OID_EVICTED =
+            ANIMAL_CLIENT_SYNC_FIXES.labelValues("oid_evicted");
+    private static final CounterDataPoint OID_KEPT_NEW =
+            ANIMAL_CLIENT_SYNC_FIXES.labelValues("oid_kept_new");
+    private static final CounterDataPoint SUPERSEDED =
+            ANIMAL_CLIENT_SYNC_FIXES.labelValues("superseded");
+    private static final CounterDataPoint COLLISION_MOVED =
+            ANIMAL_CLIENT_SYNC_FIXES.labelValues("collision_moved");
+    private static final CounterDataPoint UNLOAD_RELEASED =
+            ANIMAL_CLIENT_SYNC_FIXES.labelValues("unload_released");
+
     private IsoObjectIdPoolMetrics() {}
 
     /** No-op; calling forces class load so the static initializer fires. */
@@ -114,6 +146,34 @@ public final class IsoObjectIdPoolMetrics {
      */
     public static void recordAnimalMapCollision() {
         ANIMAL_MAP_COLLISIONS.inc();
+    }
+
+    public static void recordAnimalDropBroadcast() {
+        DROP_BROADCAST.inc();
+    }
+
+    public static void recordAnimalOidRestored() {
+        OID_RESTORED.inc();
+    }
+
+    public static void recordAnimalOidEvicted() {
+        OID_EVICTED.inc();
+    }
+
+    public static void recordAnimalOidKeptNew() {
+        OID_KEPT_NEW.inc();
+    }
+
+    public static void recordAnimalSuperseded() {
+        SUPERSEDED.inc();
+    }
+
+    public static void recordAnimalCollisionMoved() {
+        COLLISION_MOVED.inc();
+    }
+
+    public static void recordAnimalUnloadReleased(int count) {
+        UNLOAD_RELEASED.inc(count);
     }
 
     private static int zombiePoolSize() {

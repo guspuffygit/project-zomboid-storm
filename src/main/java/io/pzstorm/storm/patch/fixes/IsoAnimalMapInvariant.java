@@ -51,8 +51,11 @@ import zombie.popman.animal.AnimalInstanceManager;
  *   <li>{@link Action#MISSING_PUT} — id is set but the slot is empty; re-register under the same
  *       id, preserving continuity for any client that still knows it.
  *   <li>{@link Action#COLLISION} — another animal holds the slot (or the animal still carries the
- *       {@code IsoPlayer.onlineId} default of {@code 1} and never had an id of its own); allocate a
- *       fresh id via the probe-for-free {@code AnimalInstanceManager.allocateID()}.
+ *       {@code IsoPlayer.onlineId} default of {@code 1} and never had an id of its own). {@link
+ *       AnimalOidContinuity#resolveCollision} leaves a stale copy of the occupant alone and lets a
+ *       held animal move a world occupant off its id. Otherwise the animal gets a fresh id from the
+ *       probe-for-free {@code AnimalInstanceManager.allocateID()}, and clients are told to drop the
+ *       old id so they re-request both animals.
  * </ul>
  *
  * <p>Both healing paths are exported as Prometheus counters (see {@link IsoObjectIdPoolMetrics}).
@@ -74,7 +77,7 @@ public final class IsoAnimalMapInvariant {
         NONE,
         /** Id is set but the map slot is empty — re-register under the same id. */
         MISSING_PUT,
-        /** Slot taken by someone else, or no id was ever assigned — allocate a fresh one. */
+        /** Slot taken by someone else, or no id was ever assigned. */
         COLLISION
     }
 
@@ -121,7 +124,9 @@ public final class IsoAnimalMapInvariant {
 
     /**
      * Driver called from the {@code IsoAnimal.update()} exit advice. Looks up the current map
-     * entry, picks an action via {@link #decideAction}, and applies it.
+     * entry, picks an action via {@link #decideAction}, and applies it. An item-held animal's first
+     * tick goes to {@link AnimalOidContinuity#adoptSaved} instead, and a collision on a valid id
+     * goes to {@link AnimalOidContinuity#resolveCollision} before allocating.
      *
      * <p>{@code animalRef} is typed {@code Object} so the inlined advice does not embed a checkcast
      * against {@code IsoAnimal} into the patched method's bytecode. The cast happens here, only on
@@ -134,25 +139,46 @@ public final class IsoAnimalMapInvariant {
         if (!GameServer.server || isRetired(animalRef)) {
             return;
         }
-        IsoAnimal self = (IsoAnimal) animalRef;
+        try {
+            enforce((IsoAnimal) animalRef);
+        } catch (Throwable t) {
+            AnimalOidContinuity.logThrottled(
+                    "invariant", "IsoAnimalMapInvariant: map check failed", t);
+        }
+    }
+
+    private static void enforce(IsoAnimal self) {
         AnimalInstanceManager manager = AnimalInstanceManager.getInstance();
         if (manager == null) {
             return;
         }
+        if (AnimalOidContinuity.adoptSaved(self, manager)) {
+            return;
+        }
         short id = self.getOnlineID();
-        Action action = decideAction(id, self, manager.get(id));
+        IsoAnimal inMap = manager.get(id);
+        Action action = decideAction(id, self, inMap);
         switch (action) {
             case MISSING_PUT:
                 manager.add(self, id);
                 IsoObjectIdPoolMetrics.recordAnimalOrphanFix();
                 break;
             case COLLISION:
+                boolean sentinel = id == ID_UNASSIGNED || id == ID_INVALID;
+                if (!sentinel
+                        && inMap != null
+                        && AnimalOidContinuity.resolveCollision(self, inMap, manager)) {
+                    break;
+                }
                 short fresh = manager.allocateID();
                 if (fresh == ID_INVALID) {
                     return;
                 }
                 manager.add(self, fresh);
                 IsoObjectIdPoolMetrics.recordAnimalMapCollision();
+                if (!sentinel) {
+                    AnimalOidContinuity.notifyIdMoved(id);
+                }
                 break;
             case NONE:
                 break;
