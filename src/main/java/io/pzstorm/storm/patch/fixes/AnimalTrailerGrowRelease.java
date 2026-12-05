@@ -2,8 +2,13 @@ package io.pzstorm.storm.patch.fixes;
 
 import io.pzstorm.storm.metrics.IsoObjectIdPoolMetrics;
 import java.util.ArrayList;
+import zombie.characters.IsoPlayer;
 import zombie.characters.animals.IsoAnimal;
+import zombie.core.raknet.UdpConnection;
 import zombie.network.GameServer;
+import zombie.network.PacketTypes;
+import zombie.network.packets.INetworkPacket;
+import zombie.network.packets.character.AnimalCommandPacket;
 import zombie.popman.animal.AnimalInstanceManager;
 import zombie.popman.animal.AnimalSynchronizationManager;
 import zombie.vehicles.BaseVehicle;
@@ -17,6 +22,11 @@ import zombie.vehicles.BaseVehicle;
  * holds a stale copy under the grown animal's {@code animalID} until restart and clients keep it
  * too. {@link IsoAnimalMapInvariant} registers the grown animal again on its first tick in the
  * trailer.
+ *
+ * <p>Clients drop the parent from their {@code AnimalInstanceManager} on the sync delete but keep
+ * it in the trailer's animal list, because that delete never touches a vehicle. Before the delete,
+ * each relevant client gets an {@code AnimalCommandPacket} {@code RemoveAndGrabAnimalFromTrailer}
+ * with no item, which takes the parent out of its trailer list and its manager and spawns nothing.
  */
 public final class AnimalTrailerGrowRelease {
 
@@ -40,6 +50,7 @@ public final class AnimalTrailerGrowRelease {
             if (manager.get(id) != parent) {
                 return;
             }
+            sendTrailerRemove(vehicle, parent);
             manager.remove(parent);
             if (!parent.isDead()) {
                 AnimalSynchronizationManager.getInstance().delete(id);
@@ -51,6 +62,43 @@ public final class AnimalTrailerGrowRelease {
                     "AnimalTrailerGrowRelease: releasing a grown trailer animal's parent failed",
                     t);
         }
+    }
+
+    private static void sendTrailerRemove(BaseVehicle vehicle, IsoAnimal parent) {
+        if (GameServer.udpEngine == null) {
+            return;
+        }
+        for (UdpConnection connection : GameServer.udpEngine.connections) {
+            if (connection == null
+                    || !connection.isFullyConnected()
+                    || !connection.isRelevantTo(vehicle.getX(), vehicle.getY())) {
+                continue;
+            }
+            IsoPlayer player = firstPlayer(connection);
+            if (player != null) {
+                INetworkPacket.send(
+                        connection,
+                        PacketTypes.PacketType.AnimalCommand,
+                        trailerRemoveData(parent, player, vehicle));
+            }
+        }
+    }
+
+    /** The client resolves the player in its own player map, so it must be one of its players. */
+    private static IsoPlayer firstPlayer(UdpConnection connection) {
+        for (int i = 0; i < 4; i++) {
+            IsoPlayer player = connection.getPlayerAt(i);
+            if (player != null) {
+                return player;
+            }
+        }
+        return null;
+    }
+
+    static Object[] trailerRemoveData(IsoAnimal parent, IsoPlayer player, BaseVehicle vehicle) {
+        return new Object[] {
+            AnimalCommandPacket.Type.RemoveAndGrabAnimalFromTrailer, parent, player, vehicle, null
+        };
     }
 
     /** The parent left the trailer and another animal with its {@code animalID} took its place. */

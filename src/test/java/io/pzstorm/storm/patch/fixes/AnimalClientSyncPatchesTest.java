@@ -3,6 +3,7 @@ package io.pzstorm.storm.patch.fixes;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -19,10 +20,13 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import sun.misc.Unsafe;
+import zombie.characters.IsoPlayer;
 import zombie.characters.animals.IsoAnimal;
 import zombie.inventory.types.AnimalInventoryItem;
 import zombie.iso.objects.IsoHutch;
 import zombie.network.GameServer;
+import zombie.network.packets.character.AnimalCommandPacket;
+import zombie.vehicles.BaseVehicle;
 
 /**
  * Verifies that {@link AnimalDropBroadcastPatch}, {@link AnimalLoadOidPatch}, {@link
@@ -149,6 +153,20 @@ class AnimalClientSyncPatchesTest implements UnitTest {
         GameServer.server = true;
         AnimalTrailerGrowRelease.releaseReplacedParent(null);
         AnimalTrailerGrowRelease.releaseReplacedParent(new Object());
+    }
+
+    @Test
+    void trailerRemoveIsAnItemlessGrabFromTheTrailer() throws Exception {
+        GameServer.server = true;
+        IsoAnimal parent = (IsoAnimal) unsafe().allocateInstance(IsoAnimal.class);
+        IsoPlayer player = (IsoPlayer) unsafe().allocateInstance(IsoPlayer.class);
+        BaseVehicle vehicle = (BaseVehicle) unsafe().allocateInstance(BaseVehicle.class);
+
+        AnimalCommandPacket packet = new AnimalCommandPacket();
+        packet.setData(AnimalTrailerGrowRelease.trailerRemoveData(parent, player, vehicle));
+
+        assertEquals(AnimalCommandPacket.Type.RemoveAndGrabAnimalFromTrailer, packet.type);
+        assertNull(packet.item);
     }
 
     @Test
