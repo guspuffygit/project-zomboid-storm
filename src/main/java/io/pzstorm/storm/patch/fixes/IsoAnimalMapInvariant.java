@@ -1,6 +1,9 @@
 package io.pzstorm.storm.patch.fixes;
 
 import io.pzstorm.storm.metrics.IsoObjectIdPoolMetrics;
+import java.util.Collections;
+import java.util.Set;
+import java.util.WeakHashMap;
 import zombie.characters.animals.IsoAnimal;
 import zombie.network.GameServer;
 import zombie.popman.animal.AnimalInstanceManager;
@@ -75,7 +78,23 @@ public final class IsoAnimalMapInvariant {
         COLLISION
     }
 
+    private static final Set<Object> RETIRED =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+
     private IsoAnimalMapInvariant() {}
+
+    /**
+     * Stops {@link #ensureMapEntry} from registering {@code animal} again. A grow deletes the
+     * parent inside the parent's own {@code update()}, and the exit advice of that same call would
+     * otherwise put it back under its old id.
+     */
+    public static void retire(Object animal) {
+        RETIRED.add(animal);
+    }
+
+    public static boolean isRetired(Object animal) {
+        return !RETIRED.isEmpty() && RETIRED.contains(animal);
+    }
 
     /**
      * Pure decision: given an id, a "self" animal reference, and whatever the map currently holds
@@ -112,7 +131,7 @@ public final class IsoAnimalMapInvariant {
      * @param animalRef the {@code IsoAnimal} whose invariant is being enforced
      */
     public static void ensureMapEntry(Object animalRef) {
-        if (!GameServer.server) {
+        if (!GameServer.server || isRetired(animalRef)) {
             return;
         }
         IsoAnimal self = (IsoAnimal) animalRef;

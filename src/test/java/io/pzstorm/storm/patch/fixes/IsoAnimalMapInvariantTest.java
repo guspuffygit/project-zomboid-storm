@@ -1,6 +1,8 @@
 package io.pzstorm.storm.patch.fixes;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.pzstorm.storm.UnitTest;
 import org.junit.jupiter.api.Test;
@@ -79,5 +81,15 @@ class IsoAnimalMapInvariantTest implements UnitTest {
         assertEquals(
                 IsoAnimalMapInvariant.Action.COLLISION,
                 IsoAnimalMapInvariant.decideAction(IsoAnimalMapInvariant.ID_INVALID, SELF, null));
+    }
+
+    @Test
+    void retireMarksOnlyThatAnimal() {
+        Object parent = new Object();
+        Object sibling = new Object();
+        assertFalse(IsoAnimalMapInvariant.isRetired(parent));
+        IsoAnimalMapInvariant.retire(parent);
+        assertTrue(IsoAnimalMapInvariant.isRetired(parent));
+        assertFalse(IsoAnimalMapInvariant.isRetired(sibling));
     }
 }

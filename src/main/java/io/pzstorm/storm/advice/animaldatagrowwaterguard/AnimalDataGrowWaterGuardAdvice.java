@@ -3,6 +3,7 @@ package io.pzstorm.storm.advice.animaldatagrowwaterguard;
 import static io.pzstorm.storm.logging.StormLogger.LOGGER;
 
 import io.pzstorm.storm.advice.isoanimalwideid.IsoAnimalWideIdAdvice;
+import io.pzstorm.storm.patch.fixes.AnimalContainerGrowFix;
 import java.util.ArrayList;
 import java.util.concurrent.ConcurrentHashMap;
 import net.bytebuddy.asm.Advice;
@@ -22,8 +23,13 @@ import zombie.network.GameServer;
  * {@code grow} would otherwise delete the parent and then the replacement, so the animal vanished
  * at every growth stage boundary. The babies' mother link follows the new ID.
  *
- * <p>Server only. Water deferrals log at most once per animal ID per {@link #LOG_INTERVAL_MS}. The
- * inlined body stays free of lambdas and streams; the scan lives in ordinary static helpers.
+ * <p>A parent held in a container grows through {@link AnimalContainerGrowFix} instead of the
+ * vanilla body, which drops the grown animal on the ground at the parent's stale position or, at
+ * (0,0,0), loses it. That branch runs in both JVMs so single-player gets it. The water and ID
+ * checks are server only and never match a contained parent, whose square is null.
+ *
+ * <p>Water deferrals log at most once per animal ID per {@link #LOG_INTERVAL_MS}. The inlined body
+ * stays free of lambdas and streams; the scan lives in ordinary static helpers.
  */
 public class AnimalDataGrowWaterGuardAdvice {
 
@@ -33,7 +39,13 @@ public class AnimalDataGrowWaterGuardAdvice {
     @Advice.OnMethodEnter(skipOn = Advice.OnNonDefaultValue.class)
     public static boolean onEnter(
             @Advice.FieldValue("parent") IsoAnimal parent, @Advice.Argument(0) String newType) {
-        if (!GameServer.server || parent == null) {
+        if (parent == null) {
+            return false;
+        }
+        if (AnimalContainerGrowFix.handle(parent, newType)) {
+            return true;
+        }
+        if (!GameServer.server) {
             return false;
         }
         if (parent.checkForWater()) {

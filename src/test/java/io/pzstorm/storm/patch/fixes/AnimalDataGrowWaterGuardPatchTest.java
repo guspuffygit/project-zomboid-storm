@@ -19,7 +19,8 @@ import org.junit.jupiter.api.Test;
  * <p>Detection signals: the inlined advice calls {@code IsoAnimal.checkForWater()} (vanilla {@code
  * grow} calls it once, the patched method at least twice) and the advice's {@code
  * reassignDuplicateId} helper, which vanilla never calls. {@code checkStages}, which calls neither,
- * must stay untouched.
+ * must stay untouched. The container branch shows up as one call to {@code
+ * AnimalContainerGrowFix.handle}.
  */
 class AnimalDataGrowWaterGuardPatchTest implements UnitTest {
 
@@ -29,6 +30,9 @@ class AnimalDataGrowWaterGuardPatchTest implements UnitTest {
     private static final String ADVICE =
             "io/pzstorm/storm/advice/animaldatagrowwaterguard/AnimalDataGrowWaterGuardAdvice";
     private static final String REASSIGN = "reassignDuplicateId";
+    private static final String CONTAINER_FIX =
+            "io/pzstorm/storm/patch/fixes/AnimalContainerGrowFix";
+    private static final String CONTAINER_HANDLE = "handle";
 
     private static final String TARGET_METHOD = "grow";
     private static final String TARGET_DESC = "(Ljava/lang/String;)V";
@@ -64,6 +68,19 @@ class AnimalDataGrowWaterGuardPatchTest implements UnitTest {
         assertEquals(0, countReassignCalls(transformed, SIBLING_METHOD, SIBLING_DESC));
     }
 
+    @Test
+    void patchRoutesContainerGrowThroughHelperOnce() throws Exception {
+        byte[] rawClass = readClassBytes(ANIMAL_DATA + ".class");
+        byte[] transformed = new AnimalDataGrowWaterGuardPatch().transform(rawClass);
+
+        assertEquals(0, countContainerCalls(rawClass, TARGET_METHOD, TARGET_DESC));
+        assertEquals(
+                1,
+                countContainerCalls(transformed, TARGET_METHOD, TARGET_DESC),
+                "Patched grow must hand a contained parent to the container helper exactly once");
+        assertEquals(0, countContainerCalls(transformed, SIBLING_METHOD, SIBLING_DESC));
+    }
+
     private byte[] readClassBytes(String resourcePath) throws Exception {
         try (InputStream is = getClass().getClassLoader().getResourceAsStream(resourcePath)) {
             assertNotNull(is, resourcePath + " must be on the test classpath");
@@ -77,6 +94,10 @@ class AnimalDataGrowWaterGuardPatchTest implements UnitTest {
 
     private static int countReassignCalls(byte[] classBytes, String method, String desc) {
         return countCalls(classBytes, method, desc, ADVICE, REASSIGN);
+    }
+
+    private static int countContainerCalls(byte[] classBytes, String method, String desc) {
+        return countCalls(classBytes, method, desc, CONTAINER_FIX, CONTAINER_HANDLE);
     }
 
     private static int countCalls(

@@ -29,6 +29,10 @@ import net.bytebuddy.pool.TypePool;
  * {@code AnimalData.grow(String)} that, on the server only, skips the body when either condition
  * holds. That matches what vanilla does for the same cases once it gets past the crash: the new
  * animal is discarded and growth is retried on a later tick.
+ *
+ * <p>The same advice routes a parent held in a container through {@link AnimalContainerGrowFix} in
+ * every JVM, because vanilla's container branch leaves the grown animal on the ground at the
+ * parent's stale position instead of in the container.
  */
 public class AnimalDataGrowWaterGuardPatch extends StormClassTransformer {
 
