@@ -18,9 +18,17 @@ public final class LuaFileHooks {
     private static final Map<String, String> HOOKS =
             Map.of(
                     "lua/shared/Moveables/ISMoveableSpriteProps.lua",
-                    "/lua/filehooks/shared/Moveables/ISMoveableSpriteProps.lua");
+                    "/lua/filehooks/shared/Moveables/ISMoveableSpriteProps.lua",
+                    "lua/shared/TimedActions/Animals/ISPutAnimalInHutch.lua",
+                    "/lua/filehooks/shared/TimedActions/Animals/ISPutAnimalInHutch.lua",
+                    "lua/client/ISUI/Hutch/ISHutchMenu.lua",
+                    "/lua/filehooks/client/ISUI/Hutch/ISHutchMenu.lua");
 
     private LuaFileHooks() {}
+
+    static Map<String, String> hooks() {
+        return HOOKS;
+    }
 
     /**
      * Returns the hook to run after {@code filename}, or null. Files LuaManager has already loaded
