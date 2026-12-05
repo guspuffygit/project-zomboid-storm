@@ -71,6 +71,7 @@ import io.pzstorm.storm.patch.fixes.FactionChangeTitleChatPatch;
 import io.pzstorm.storm.patch.fixes.GameServerStartPMChatPatch;
 import io.pzstorm.storm.patch.fixes.HutchDirtRateFixPatch;
 import io.pzstorm.storm.patch.fixes.HutchNestBoxExitFallbackPatch;
+import io.pzstorm.storm.patch.fixes.HutchNestBoxReleasePatch;
 import io.pzstorm.storm.patch.fixes.HutchNestBoxStayPatch;
 import io.pzstorm.storm.patch.fixes.InventoryItemStoreByteDataPatch;
 import io.pzstorm.storm.patch.fixes.IsoAnimalCanClimbStairsNullDefGuardPatch;
@@ -767,6 +768,7 @@ public class StormClassTransformers {
             registerTransformer(new HutchNestBoxExitFallbackPatch());
             registerTransformer(new EggHatchHutchFallbackPatch());
             registerTransformer(new HutchDirtRateFixPatch());
+            registerTransformer(new HutchNestBoxReleasePatch());
             registerTransformer(new AnimalZoneContainmentPatch());
             registerTransformer(new AnimalZoneMetaCatchUpPatch());
             registerTransformer(new AnimalIgnoredTroughExpiryPatch());

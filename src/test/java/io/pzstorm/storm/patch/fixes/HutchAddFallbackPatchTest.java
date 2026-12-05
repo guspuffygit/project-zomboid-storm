@@ -17,7 +17,8 @@ import zombie.network.GameServer;
 /**
  * Checks that the hutch-add fallback replaces the ignored {@code addAnimalInside} calls in {@code
  * IsoHutch.removeAnimalFromNestBox} and {@code Food.checkEggHatch} and leaves the callers that
- * handle false untouched, and that a laying hen stays in her nest box while the coop is full.
+ * handle false untouched, that a laying hen stays in her nest box while the coop is full, and that
+ * nest-box hens are released when the coop leaves the world.
  */
 class HutchAddFallbackPatchTest implements UnitTest {
 
@@ -25,6 +26,7 @@ class HutchAddFallbackPatchTest implements UnitTest {
     private static final String FOOD = "zombie/inventory/types/Food";
     private static final String HELPER = "io/pzstorm/storm/patch/fixes/HutchAddFallback";
     private static final String STAY = "io/pzstorm/storm/patch/fixes/HutchNestBoxStay";
+    private static final String RELEASE = "io/pzstorm/storm/patch/fixes/HutchNestBoxRelease";
     private static final String ADD_DESC = "(Lzombie/characters/animals/IsoAnimal;)Z";
 
     @Test
@@ -66,6 +68,9 @@ class HutchAddFallbackPatchTest implements UnitTest {
         hutch = new HutchDirtRateFixPatch().transform(hutch);
         hutch = new HutchNestBoxStayPatch().transform(hutch);
         hutch = new HutchNestBoxExitFallbackPatch().transform(hutch);
+        hutch = new HutchNestBoxReleasePatch().transform(hutch);
+        assertEquals(1, releaseCalls(hutch, "removeFromWorld", "releaseOnRemove"));
+        assertEquals(1, releaseCalls(hutch, "releaseAllAnimals", "releaseOnDestroy"));
         assertEquals(0, vanillaAdds(hutch, "removeAnimalFromNestBox"));
         assertEquals(1, helperCalls(hutch, "removeAnimalFromNestBox"));
         assertEquals(1, stayCalls(hutch, "addEgg"));
@@ -137,6 +142,62 @@ class HutchAddFallbackPatchTest implements UnitTest {
         } finally {
             GameServer.server = saved;
         }
+    }
+
+    @Test
+    void nestReleaseHooksOnlyRemoveFromWorldAndReleaseAllAnimals() throws Exception {
+        byte[] raw = readClassBytes(HUTCH);
+        byte[] patched = new HutchNestBoxReleasePatch().transform(raw);
+
+        assertEquals(1, releaseCalls(patched, "removeFromWorld", "releaseOnRemove"));
+        assertEquals(1, releaseCalls(patched, "releaseAllAnimals", "releaseOnDestroy"));
+        for (String method : new String[] {"removeHutchObject", "update", "load"}) {
+            assertEquals(0, releaseCalls(patched, method, "releaseOnRemove"), method);
+            assertEquals(0, releaseCalls(patched, method, "releaseOnDestroy"), method);
+        }
+    }
+
+    @Test
+    void vanillaReleaseAnimalIsStillThere() throws Exception {
+        String desc = "(Lzombie/iso/IsoGridSquare;Lzombie/characters/animals/IsoAnimal;)V";
+        boolean[] found = new boolean[1];
+        new ClassReader(readClassBytes(HUTCH))
+                .accept(
+                        new ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    int access,
+                                    String name,
+                                    String mDesc,
+                                    String signature,
+                                    String[] exceptions) {
+                                if ("releaseAnimal".equals(name) && desc.equals(mDesc)) {
+                                    found[0] = true;
+                                }
+                                return null;
+                            }
+                        },
+                        0);
+        assertTrue(found[0]);
+    }
+
+    @Test
+    void nestReleaseDoesNothingOffTheServerOrOnBadInput() {
+        boolean saved = GameServer.server;
+        try {
+            GameServer.server = false;
+            HutchNestBoxRelease.releaseOnRemove(new Object());
+            HutchNestBoxRelease.releaseOnDestroy(new Object());
+            GameServer.server = true;
+            HutchNestBoxRelease.releaseOnRemove(new Object());
+            HutchNestBoxRelease.releaseOnDestroy(new Object());
+        } finally {
+            GameServer.server = saved;
+        }
+    }
+
+    private static int releaseCalls(byte[] classBytes, String method, String helper) {
+        return countCalls(classBytes, method, RELEASE, helper, null);
     }
 
     private static int stayCalls(byte[] classBytes, String method) {

@@ -105,7 +105,10 @@ public final class IsoObjectIdPoolMetrics {
                                     + " tick; orphan_dropped = the animal of a gone player's item was kept out"
                                     + " of the animal map; adopted_at_load = an item-held animal got its saved"
                                     + " onlineID back before its chunk or player could be sent to a client"
-                                    + " (also counted as oid_restored or oid_evicted).")
+                                    + " (also counted as oid_restored or oid_evicted); nest_unload_released ="
+                                    + " a nest-box hen's onlineID was freed when her coop left the world;"
+                                    + " nest_destroy_released = a nest-box hen was set loose when her coop was"
+                                    + " destroyed.")
                     .labelNames("action")
                     .register(StormPrometheus.registry());
 
@@ -133,6 +136,11 @@ public final class IsoObjectIdPoolMetrics {
 
     private static final CounterDataPoint ADOPTED_AT_LOAD =
             ANIMAL_CLIENT_SYNC_FIXES.labelValues("adopted_at_load");
+
+    private static final CounterDataPoint NEST_UNLOAD_RELEASED =
+            ANIMAL_CLIENT_SYNC_FIXES.labelValues("nest_unload_released");
+    private static final CounterDataPoint NEST_DESTROY_RELEASED =
+            ANIMAL_CLIENT_SYNC_FIXES.labelValues("nest_destroy_released");
 
     private IsoObjectIdPoolMetrics() {}
 
@@ -206,6 +214,14 @@ public final class IsoObjectIdPoolMetrics {
 
     public static void recordAnimalAdoptedAtLoad(int count) {
         ADOPTED_AT_LOAD.inc(count);
+    }
+
+    public static void recordAnimalNestUnloadReleased(int count) {
+        NEST_UNLOAD_RELEASED.inc(count);
+    }
+
+    public static void recordAnimalNestReleasedOnDestroy(int count) {
+        NEST_DESTROY_RELEASED.inc(count);
     }
 
     private static int zombiePoolSize() {
