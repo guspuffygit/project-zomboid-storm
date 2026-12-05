@@ -99,7 +99,11 @@ public final class IsoObjectIdPoolMetrics {
                                     + " move; superseded = a stale copy of an animal was left unregistered;"
                                     + " collision_moved = an animal moved to a fresh onlineID and clients were"
                                     + " told to drop the old one; unload_released = a crated animal's"
-                                    + " onlineID was freed when its chunk unloaded.")
+                                    + " onlineID was freed when its chunk unloaded; held_ticking = a held"
+                                    + " animal loaded at login was put on the server's item tick;"
+                                    + " offline_released = an item of a leaving player was taken off the item"
+                                    + " tick; orphan_dropped = the animal of a gone player's item was kept out"
+                                    + " of the animal map.")
                     .labelNames("action")
                     .register(StormPrometheus.registry());
 
@@ -117,6 +121,13 @@ public final class IsoObjectIdPoolMetrics {
             ANIMAL_CLIENT_SYNC_FIXES.labelValues("collision_moved");
     private static final CounterDataPoint UNLOAD_RELEASED =
             ANIMAL_CLIENT_SYNC_FIXES.labelValues("unload_released");
+
+    private static final CounterDataPoint HELD_TICKING =
+            ANIMAL_CLIENT_SYNC_FIXES.labelValues("held_ticking");
+    private static final CounterDataPoint OFFLINE_RELEASED =
+            ANIMAL_CLIENT_SYNC_FIXES.labelValues("offline_released");
+    private static final CounterDataPoint ORPHAN_DROPPED =
+            ANIMAL_CLIENT_SYNC_FIXES.labelValues("orphan_dropped");
 
     private IsoObjectIdPoolMetrics() {}
 
@@ -174,6 +185,18 @@ public final class IsoObjectIdPoolMetrics {
 
     public static void recordAnimalUnloadReleased(int count) {
         UNLOAD_RELEASED.inc(count);
+    }
+
+    public static void recordAnimalHeldTicking(int count) {
+        HELD_TICKING.inc(count);
+    }
+
+    public static void recordAnimalOfflineReleased(int count) {
+        OFFLINE_RELEASED.inc(count);
+    }
+
+    public static void recordAnimalOrphanDropped() {
+        ORPHAN_DROPPED.inc();
     }
 
     private static int zombiePoolSize() {

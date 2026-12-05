@@ -160,6 +160,9 @@ public final class AnimalOidContinuity {
         if (occupant == self) {
             return false;
         }
+        if (occupant != null && AnimalHeldInventory.dropIfOrphaned(occupant, manager)) {
+            occupant = manager.get(saved);
+        }
         boolean evictable =
                 occupant != null
                         && occupant.getAnimalID() != self.getAnimalID()
@@ -212,6 +215,10 @@ public final class AnimalOidContinuity {
     static boolean resolveCollision(
             IsoAnimal self, IsoAnimal occupant, AnimalInstanceManager manager) {
         short id = self.getOnlineID();
+        if (AnimalHeldInventory.dropIfOrphaned(occupant, manager)) {
+            manager.add(self, id);
+            return true;
+        }
         Collision action =
                 decideCollision(
                         occupant.getAnimalID() == self.getAnimalID(),

@@ -126,7 +126,9 @@ public final class IsoAnimalMapInvariant {
      * Driver called from the {@code IsoAnimal.update()} exit advice. Looks up the current map
      * entry, picks an action via {@link #decideAction}, and applies it. An item-held animal's first
      * tick goes to {@link AnimalOidContinuity#adoptSaved} instead, and a collision on a valid id
-     * goes to {@link AnimalOidContinuity#resolveCollision} before allocating.
+     * goes to {@link AnimalOidContinuity#resolveCollision} before allocating. An animal whose item
+     * still ticks under a player who has left stays out of the map through {@link
+     * AnimalHeldInventory#dropIfOrphaned}.
      *
      * <p>{@code animalRef} is typed {@code Object} so the inlined advice does not embed a checkcast
      * against {@code IsoAnimal} into the patched method's bytecode. The cast happens here, only on
@@ -150,6 +152,9 @@ public final class IsoAnimalMapInvariant {
     private static void enforce(IsoAnimal self) {
         AnimalInstanceManager manager = AnimalInstanceManager.getInstance();
         if (manager == null) {
+            return;
+        }
+        if (AnimalHeldInventory.dropIfOrphaned(self, manager)) {
             return;
         }
         if (AnimalOidContinuity.adoptSaved(self, manager)) {

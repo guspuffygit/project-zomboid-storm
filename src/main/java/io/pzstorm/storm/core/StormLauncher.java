@@ -208,6 +208,14 @@ public class StormLauncher {
                 eventDispatcher
                         .getDeclaredMethod("registerEventHandler", Class.class)
                         .invoke(null, animPlayerSweep);
+
+                // Puts animals a joining player holds on the server's item tick and takes a
+                // leaving player's items off it.
+                Class<?> animalHeldInventory =
+                        classLoader.loadClass("io.pzstorm.storm.patch.fixes.AnimalHeldInventory");
+                eventDispatcher
+                        .getDeclaredMethod("registerEventHandler", Class.class)
+                        .invoke(null, animalHeldInventory);
             }
 
             // Property name mirrors io.pzstorm.storm.client.LauncherAutoJoin.AUTOJOIN_FILE_PROPERTY
