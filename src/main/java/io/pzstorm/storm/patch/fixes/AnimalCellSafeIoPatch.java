@@ -22,10 +22,18 @@ import net.bytebuddy.pool.TypePool;
  * read into the same-sized array, so a cell past 10 MB can neither save nor load. Storm retries the
  * save in bigger heap buffers and sizes the read buffer to the file.
  *
+ * <p>Vanilla saves cells one by one, so an animal that crossed from cell A to cell B leaves A's
+ * file before B's file holds it. A crash or a failed B save between the two loses it, and a
+ * crossing that only B saves leaves a stale copy in A. {@link
+ * io.pzstorm.storm.advice.apop.ApopAnimalTracker} keeps the animal in A's file until B's file holds
+ * it and dedupes pen animals as files load.
+ *
  * <p>PZ-update re-validation: {@code save()} and {@code load(String)} signatures, {@code
  * load(String)} still reading the whole file in one read into the slice buffer, the {@code x},
- * {@code y}, {@code loaded}, {@code dataChanged}, {@code chunks} and {@code animalListToReattach}
- * fields, and {@code load()} still being the only caller that spawns on a {@code false} return.
+ * {@code y}, {@code loaded}, {@code dataChanged}, {@code chunks}, {@code saveRealAnimalHack} and
+ * {@code animalListToReattach} fields, {@code releaseChunkIfEmpty(AnimalChunk)}, {@code
+ * VirtualAnimal.animals}, {@code save(ByteBuffer)} still writing {@code saveRealAnimalHack}, and
+ * {@code load()} still being the only caller that spawns on a {@code false} return.
  */
 public class AnimalCellSafeIoPatch extends StormClassTransformer {
 

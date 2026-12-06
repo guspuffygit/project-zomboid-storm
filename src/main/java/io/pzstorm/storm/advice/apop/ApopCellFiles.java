@@ -17,9 +17,11 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import zombie.ZomboidFileSystem;
+import zombie.characters.animals.VirtualAnimal;
 import zombie.core.Core;
 
 /**
@@ -71,17 +73,21 @@ public final class ApopCellFiles {
     private ApopCellFiles() {}
 
     /**
-     * Replaces {@code AnimalCell.save()}.
+     * Replaces {@code AnimalCell.save()}. Empties {@code hack}, the cell's {@code
+     * saveRealAnimalHack}, on every path except {@link #VANILLA}, so a failed save does not leave
+     * stale entries for the next {@code saveRealAnimals} to add to.
      *
      * @return {@link #VANILLA} to let the vanilla body run, {@link #DONE}, or {@link #FAILED} when
      *     nothing was written and the cell must be saved again later
      */
-    public static int save(Object cell, boolean loaded, int x, int y) {
+    public static int save(
+            Object cell, boolean loaded, int x, int y, Object[] chunks, List<VirtualAnimal> hack) {
         Method serialize = saveMethod(cell.getClass());
         if (serialize == null) {
             return VANILLA;
         }
         if (!loaded || Core.getInstance().isNoSave()) {
+            hack.clear();
             return DONE;
         }
         return save(
@@ -91,7 +97,38 @@ public final class ApopCellFiles {
                 y,
                 Path.of(liveFileName(x, y)),
                 QUARANTINED.contains(key(x, y)),
-                MAX_CELL_BYTES);
+                MAX_CELL_BYTES,
+                chunks,
+                hack);
+    }
+
+    /**
+     * Saves with {@link ApopAnimalTracker} custody: departed animals that still exist go into
+     * {@code hack} first, and the cell's members are updated only after a durable live write.
+     */
+    static int save(
+            Method serialize,
+            Object cell,
+            int x,
+            int y,
+            Path live,
+            boolean quarantined,
+            int maxBytes,
+            Object[] chunks,
+            List<VirtualAnimal> hack) {
+        synchronized (SAVE_LOCK) {
+            try {
+                ApopAnimalTracker.Plan plan =
+                        quarantined ? null : ApopAnimalTracker.hold(cell, x, y, chunks, hack);
+                int result = save(serialize, cell, x, y, live, quarantined, maxBytes);
+                if (result == DONE && plan != null) {
+                    ApopAnimalTracker.committed(plan);
+                }
+                return result;
+            } finally {
+                hack.clear();
+            }
+        }
     }
 
     static int save(
@@ -338,7 +375,7 @@ public final class ApopCellFiles {
                 "apop", "apop_" + x + "_" + y + ".bin");
     }
 
-    private static long key(int x, int y) {
+    static long key(int x, int y) {
         return ((long) x << 32) | (y & 0xFFFFFFFFL);
     }
 

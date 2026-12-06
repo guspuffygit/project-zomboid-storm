@@ -2,6 +2,7 @@ package io.pzstorm.storm.advice.apop;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.pzstorm.storm.UnitTest;
 import java.io.BufferedInputStream;
@@ -11,11 +12,14 @@ import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import zombie.characters.animals.VirtualAnimal;
+import zombie.core.random.RandStandard;
 
 /**
  * Drives the apop save and load-sizing paths with a stand-in cell whose {@code save(ByteBuffer)}
@@ -138,5 +142,54 @@ class ApopCellFilesTest implements UnitTest {
         assertEquals(ApopCellFiles.FAILED, result);
         assertArrayEquals(OLD, Files.readAllBytes(live));
         assertEquals(List.of(live), files());
+    }
+
+    @Test
+    void failedSaveEmptiesTheHackAndKeepsTheCellsMembers() throws Exception {
+        Path live = dir.resolve("apop_4_4.bin");
+        Files.write(live, OLD);
+        List<VirtualAnimal> hack = new ArrayList<>(List.of(group()));
+
+        int result =
+                ApopCellFiles.save(
+                        saveMethod(),
+                        new FakeCell(16, true),
+                        9004,
+                        4,
+                        live,
+                        false,
+                        ApopCellFiles.MAX_CELL_BYTES,
+                        null,
+                        hack);
+
+        assertEquals(ApopCellFiles.FAILED, result);
+        assertTrue(hack.isEmpty(), "a retry must not write the hack entries twice");
+        assertArrayEquals(OLD, Files.readAllBytes(live));
+    }
+
+    @Test
+    void savedCellEmptiesTheHack() throws Exception {
+        Path live = dir.resolve("apop_5_5.bin");
+        List<VirtualAnimal> hack = new ArrayList<>(List.of(group()));
+
+        int result =
+                ApopCellFiles.save(
+                        saveMethod(),
+                        new FakeCell(16, false),
+                        9005,
+                        5,
+                        live,
+                        false,
+                        ApopCellFiles.MAX_CELL_BYTES,
+                        null,
+                        hack);
+
+        assertEquals(ApopCellFiles.DONE, result);
+        assertTrue(hack.isEmpty());
+    }
+
+    private static VirtualAnimal group() {
+        RandStandard.INSTANCE.init();
+        return new VirtualAnimal();
     }
 }

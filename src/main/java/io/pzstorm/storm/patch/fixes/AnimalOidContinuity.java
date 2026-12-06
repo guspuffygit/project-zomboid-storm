@@ -147,6 +147,15 @@ public final class AnimalOidContinuity {
     }
 
     /**
+     * The onlineID {@code IsoAnimal.load} read for {@code animal}, or {@link #NO_SAVED_ID} when it
+     * read none or the animal has since ticked.
+     */
+    public static short savedId(Object animal) {
+        Short saved = SAVED.get(animal);
+        return saved == null ? NO_SAVED_ID : saved;
+    }
+
+    /**
      * Moves {@code self} back to its saved id on its first tick. Returns {@code true} when it
      * changed the map, so the caller skips its own check for this tick.
      */

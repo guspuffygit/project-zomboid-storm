@@ -147,6 +147,21 @@ public final class AnimalSpawnMetrics {
             CELL_SAVE_FAILED.labelValues("serialize");
     private static final CounterDataPoint CELL_SAVE_WRITE = CELL_SAVE_FAILED.labelValues("write");
 
+    private static final Counter LOAD_DEDUPE =
+            Counter.builder()
+                    .name("pz_animal_load_dedupe_total")
+                    .help(
+                            "Pen animals loaded from apop_x_y.bin whose animalId another animal"
+                                    + " already held. dropped_stale = the same animal, so the copy"
+                                    + " with fewer hours survived was dropped; reid = a different"
+                                    + " animal, so the loaded one got a fresh animalId.")
+                    .labelNames("action")
+                    .register(StormPrometheus.registry());
+
+    private static final CounterDataPoint LOAD_DEDUPE_DROPPED =
+            LOAD_DEDUPE.labelValues("dropped_stale");
+    private static final CounterDataPoint LOAD_DEDUPE_REID = LOAD_DEDUPE.labelValues("reid");
+
     private static final Counter VIRTUAL_REGISTERED =
             Counter.builder()
                     .name("pz_animal_virtual_registered_total")
@@ -355,6 +370,20 @@ public final class AnimalSpawnMetrics {
             case "too_large" -> CELL_SAVE_TOO_LARGE.inc();
             case "serialize" -> CELL_SAVE_SERIALIZE.inc();
             default -> CELL_SAVE_WRITE.inc();
+        }
+    }
+
+    /**
+     * @param action {@code dropped_stale} or {@code reid}
+     */
+    public static void recordLoadDedupe(String action) {
+        if (!GameServer.server) {
+            return;
+        }
+        if ("reid".equals(action)) {
+            LOAD_DEDUPE_REID.inc();
+        } else {
+            LOAD_DEDUPE_DROPPED.inc();
         }
     }
 

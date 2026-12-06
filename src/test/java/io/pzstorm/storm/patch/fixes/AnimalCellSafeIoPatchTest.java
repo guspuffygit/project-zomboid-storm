@@ -122,6 +122,17 @@ class AnimalCellSafeIoPatchTest implements UnitTest {
                             > 0,
                     hook);
         }
+        for (String hook : new String[] {"seen", "loaded"}) {
+            assertTrue(
+                    WeaveCheck.count(
+                                    woven,
+                                    "load",
+                                    "(Ljava/lang/String;)Z",
+                                    "io/pzstorm/storm/advice/apop/ApopAnimalTracker",
+                                    hook)
+                            > 0,
+                    hook);
+        }
         assertTrue(calls(woven, "save", "()V", "io/pzstorm/storm/advice/apop/ApopCellFiles") > 0);
         assertEquals(
                 5,
