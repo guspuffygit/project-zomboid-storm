@@ -952,7 +952,7 @@ parked `VirtualAnimal` groups as chunks load and unload.
 |------|------|--------|------|
 | `pz_animal_cell_load_total` | Counter | `result={from_file,fresh}` | `AnimalCell.load()` calls. `fresh` = no save file, so migration-zone spawning ran for that cell. |
 | `pz_animal_cell_load_failed_total` | Counter | `reason={unreadable,empty}` | `apop_X_Y.bin` files that existed but failed to load. `unreadable` = the file holds bytes, so the cell stays empty and quarantined for the session and the file is copied aside as `.bad-<timestamp>`; `empty` = a 0-byte file left by an interrupted save. Neither spawns wild animals, and both also count as `pz_animal_cell_load_total{result="from_file"}`. |
-| `pz_animal_cell_save_failed_total` | Counter | — | apop saves that failed to serialize or write. The previous file is left unchanged and the cell is saved again later. |
+| `pz_animal_cell_save_failed_total` | Counter | `reason={too_large,serialize,write}` | apop saves that wrote nothing. `too_large` = the cell serializes past the 256 MiB cap (or the heap could not hold the next buffer); `serialize` = the serializer threw; `write` = the temp file write or rename failed. The previous file is left unchanged and the cell is saved again later. A cell over the 10 MiB slice buffer but under the cap saves normally and logs one WARN. |
 | `pz_animal_zone_spawn_total` | Counter | `result={spawned,no_animals,already_spawned,disabled,not_follow,unknown}` | `AnimalZones.spawnAnimalsOnZone` evaluations by outcome. |
 | `pz_animal_zone_spawn_animals_total` | Counter | — | `IsoAnimal`s contained in the groups those spawns created. |
 | `pz_animal_virtual_registered_total` | Counter | `source={zone_spawn,requeue}` | Virtual groups parked into an animal chunk — newly spawned vs. an existing group re-parked. |
@@ -985,7 +985,7 @@ sum by (result) (increase(pz_animal_cell_load_total[1h]))
 
 # Any apop file that failed to load or save? Should stay at 0; check ERROR lines naming the cell
 sum by (reason) (increase(pz_animal_cell_load_failed_total[1d]))
-increase(pz_animal_cell_save_failed_total[1d])
+sum by (reason) (increase(pz_animal_cell_save_failed_total[1d]))
 
 # Why not: zones re-evaluated but already fired / map-disabled
 sum by (result) (increase(pz_animal_zone_spawn_total[1h]))

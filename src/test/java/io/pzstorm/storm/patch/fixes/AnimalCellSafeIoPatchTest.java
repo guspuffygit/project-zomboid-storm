@@ -61,7 +61,7 @@ class AnimalCellSafeIoPatchTest implements UnitTest {
                         }
                     }
                 };
-        Class<?> cls = Class.forName(className, false, loader);
+        Class<?> cls = Class.forName(className, CELL.equals(className), loader);
         assertTrue(cls.getDeclaredMethods().length > 0);
     }
 
@@ -111,6 +111,17 @@ class AnimalCellSafeIoPatchTest implements UnitTest {
                                 "(Ljava/lang/String;)Z",
                                 "io/pzstorm/storm/advice/apop/ApopCellFiles")
                         > 0);
+        for (String hook : new String[] {"beforeLoad", "afterLoad", "onLoadFailed"}) {
+            assertTrue(
+                    WeaveCheck.count(
+                                    woven,
+                                    "load",
+                                    "(Ljava/lang/String;)Z",
+                                    "io/pzstorm/storm/advice/apop/ApopCellFiles",
+                                    hook)
+                            > 0,
+                    hook);
+        }
         assertTrue(calls(woven, "save", "()V", "io/pzstorm/storm/advice/apop/ApopCellFiles") > 0);
         assertEquals(
                 5,

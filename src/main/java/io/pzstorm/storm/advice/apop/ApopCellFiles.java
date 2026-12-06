@@ -4,9 +4,11 @@ import static io.pzstorm.storm.logging.StormLogger.LOGGER;
 
 import io.pzstorm.storm.metrics.AnimalSpawnMetrics;
 import java.io.File;
+import java.io.IOException;
 import java.io.OutputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.nio.BufferOverflowException;
 import java.nio.ByteBuffer;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.DirectoryStream;
@@ -24,7 +26,9 @@ import zombie.core.Core;
  * Storm's {@code apop_X_Y.bin} write and load-failure handling for {@code AnimalCell}.
  *
  * <p>Saves serialize into {@link ThreadSliceBuffer} first, then write a temp file and rename it
- * over the live file. A throw anywhere leaves the live file untouched.
+ * over the live file. A throw anywhere leaves the live file untouched. A cell too big for the 10 MB
+ * slice buffer serializes again into heap buffers that double up to {@link #MAX_CELL_BYTES}, and
+ * its load reads through a buffer sized to the file.
  *
  * <p>When a load of an existing file fails, the cell holds no animals for the rest of the session.
  * Whatever a failed load parsed before it threw is unreliable, so it is released rather than kept.
@@ -45,7 +49,15 @@ public final class ApopCellFiles {
 
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
 
+    /** Largest serialized cell Storm saves or loads. */
+    static final int MAX_CELL_BYTES = 256 << 20;
+
     private static final Set<Long> QUARANTINED = ConcurrentHashMap.newKeySet();
+
+    /** Cells whose current failure streak already logged a stack trace. */
+    private static final Set<Long> FAILED_CELLS = ConcurrentHashMap.newKeySet();
+
+    private static final Set<Long> OVERSIZED_LOGGED = ConcurrentHashMap.newKeySet();
 
     /**
      * Vanilla serialized saves under {@code SliceBufferLock}; the main and hook threads still race.
@@ -72,31 +84,137 @@ public final class ApopCellFiles {
         if (!loaded || Core.getInstance().isNoSave()) {
             return DONE;
         }
-        String live = liveFileName(x, y);
-        boolean quarantined = QUARANTINED.contains(key(x, y));
-        ByteBuffer buffer = ThreadSliceBuffer.get();
+        return save(
+                serialize,
+                cell,
+                x,
+                y,
+                Path.of(liveFileName(x, y)),
+                QUARANTINED.contains(key(x, y)),
+                MAX_CELL_BYTES);
+    }
+
+    static int save(
+            Method serialize,
+            Object cell,
+            int x,
+            int y,
+            Path live,
+            boolean quarantined,
+            int maxBytes) {
         synchronized (SAVE_LOCK) {
-            buffer.clear();
-            try {
-                serialize.invoke(cell, buffer);
-            } catch (Throwable t) {
-                AnimalSpawnMetrics.recordCellSaveFailed();
-                LOGGER.error(
-                        "Animal cell {},{} failed to serialize; {} left unchanged",
-                        x,
-                        y,
-                        live,
-                        unwrap(t));
+            ByteBuffer buffer = serialize(serialize, cell, x, y, live, maxBytes);
+            if (buffer == null) {
                 return FAILED;
             }
+            Path target = live;
             if (quarantined) {
                 if (buffer.position() <= EMPTY_CELL_BYTES) {
                     return DONE;
                 }
-                live += ".quarantine";
+                target = live.resolveSibling(live.getFileName() + ".quarantine");
             }
-            return writeAtomically(Path.of(live), buffer) ? DONE : FAILED;
+            try {
+                writeAtomically(target, buffer);
+            } catch (Throwable t) {
+                saveFailed(x, y, target, "write", "the temp file write or rename failed", t);
+                return FAILED;
+            }
+            FAILED_CELLS.remove(key(x, y));
+            return DONE;
         }
+    }
+
+    /**
+     * Serializes into the per-thread slice buffer, and on overflow again into heap buffers that
+     * double up to {@code maxBytes}.
+     *
+     * @return the filled buffer, or {@code null} after logging and counting the failure
+     */
+    private static ByteBuffer serialize(
+            Method serialize, Object cell, int x, int y, Path live, int maxBytes) {
+        ByteBuffer buffer = ThreadSliceBuffer.get();
+        while (true) {
+            buffer.clear();
+            Throwable cause;
+            try {
+                serialize.invoke(cell, buffer);
+                if (buffer.capacity() > ThreadSliceBuffer.baseCapacity()
+                        && OVERSIZED_LOGGED.add(key(x, y))) {
+                    LOGGER.warn(
+                            "Animal cell {},{} serializes to {} bytes, over the {}-byte slice"
+                                    + " buffer; saving it through a heap buffer (cap {} bytes)",
+                            x,
+                            y,
+                            buffer.position(),
+                            ThreadSliceBuffer.baseCapacity(),
+                            maxBytes);
+                }
+                return buffer;
+            } catch (Throwable t) {
+                cause = unwrap(t);
+            }
+            if (!(cause instanceof BufferOverflowException)) {
+                saveFailed(x, y, live, "serialize", "the serializer threw", cause);
+                return null;
+            }
+            if (buffer.capacity() >= maxBytes) {
+                saveFailed(
+                        x,
+                        y,
+                        live,
+                        "too_large",
+                        "it serializes past the " + maxBytes + "-byte cap",
+                        cause);
+                return null;
+            }
+            int next = (int) Math.min(maxBytes, 2L * buffer.capacity());
+            try {
+                buffer = ByteBuffer.allocate(next);
+            } catch (OutOfMemoryError e) {
+                saveFailed(x, y, live, "too_large", "no heap for a " + next + "-byte buffer", e);
+                return null;
+            }
+        }
+    }
+
+    private static void saveFailed(
+            int x, int y, Path file, String reason, String detail, Throwable cause) {
+        AnimalSpawnMetrics.recordCellSaveFailed(reason);
+        if (FAILED_CELLS.add(key(x, y))) {
+            LOGGER.error(
+                    "Animal cell {},{} failed to save because {}; {} left unchanged",
+                    x,
+                    y,
+                    detail,
+                    file,
+                    cause);
+        } else {
+            LOGGER.error(
+                    "Animal cell {},{} failed to save again because {} ({}); {} left unchanged",
+                    x,
+                    y,
+                    detail,
+                    cause,
+                    file);
+        }
+    }
+
+    /** Runs on entry to {@code AnimalCell.load(String)}. */
+    public static void beforeLoad(String fileName) {
+        try {
+            long length = new File(fileName).length();
+            if (length > ThreadSliceBuffer.baseCapacity() && length <= MAX_CELL_BYTES) {
+                ThreadSliceBuffer.reserve((int) length);
+            }
+        } catch (Throwable t) {
+            LOGGER.error("Failed to size the read buffer for {}", fileName, t);
+        }
+    }
+
+    /** Runs on every exit from {@code AnimalCell.load(String)}. */
+    public static void afterLoad() {
+        ThreadSliceBuffer.release();
     }
 
     /**
@@ -144,7 +262,7 @@ public final class ApopCellFiles {
         }
     }
 
-    private static boolean writeAtomically(Path target, ByteBuffer buffer) {
+    private static void writeAtomically(Path target, ByteBuffer buffer) throws IOException {
         Path tmp =
                 target.resolveSibling(
                         target.getFileName() + ".tmp" + Thread.currentThread().threadId());
@@ -161,16 +279,13 @@ public final class ApopCellFiles {
             } catch (AtomicMoveNotSupportedException e) {
                 Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
             }
-            return true;
-        } catch (Throwable t) {
-            AnimalSpawnMetrics.recordCellSaveFailed();
-            LOGGER.error("Failed to write {}; the previous file is left unchanged", target, t);
+        } catch (IOException | RuntimeException e) {
             try {
                 Files.deleteIfExists(tmp);
             } catch (Throwable ignored) {
                 // the temp file is harmless and is overwritten by the next save
             }
-            return false;
+            throw e;
         }
     }
 

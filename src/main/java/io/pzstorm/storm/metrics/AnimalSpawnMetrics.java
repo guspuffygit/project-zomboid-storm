@@ -134,9 +134,18 @@ public final class AnimalSpawnMetrics {
             Counter.builder()
                     .name("pz_animal_cell_save_failed_total")
                     .help(
-                            "apop_x_y.bin saves that failed to serialize or write. The previous file"
-                                    + " is left unchanged and the cell is saved again later.")
+                            "apop_x_y.bin saves that wrote nothing. too_large = the cell"
+                                    + " serializes past the 256 MiB cap; serialize = the serializer"
+                                    + " threw; write = the temp file or rename failed. The previous"
+                                    + " file is left unchanged and the cell is saved again later.")
+                    .labelNames("reason")
                     .register(StormPrometheus.registry());
+
+    private static final CounterDataPoint CELL_SAVE_TOO_LARGE =
+            CELL_SAVE_FAILED.labelValues("too_large");
+    private static final CounterDataPoint CELL_SAVE_SERIALIZE =
+            CELL_SAVE_FAILED.labelValues("serialize");
+    private static final CounterDataPoint CELL_SAVE_WRITE = CELL_SAVE_FAILED.labelValues("write");
 
     private static final Counter VIRTUAL_REGISTERED =
             Counter.builder()
@@ -335,11 +344,18 @@ public final class AnimalSpawnMetrics {
         }
     }
 
-    public static void recordCellSaveFailed() {
+    /**
+     * @param reason {@code too_large}, {@code serialize} or {@code write}
+     */
+    public static void recordCellSaveFailed(String reason) {
         if (!GameServer.server) {
             return;
         }
-        CELL_SAVE_FAILED.inc();
+        switch (reason) {
+            case "too_large" -> CELL_SAVE_TOO_LARGE.inc();
+            case "serialize" -> CELL_SAVE_SERIALIZE.inc();
+            default -> CELL_SAVE_WRITE.inc();
+        }
     }
 
     /**

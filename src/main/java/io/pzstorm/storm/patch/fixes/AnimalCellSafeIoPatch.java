@@ -18,7 +18,12 @@ import net.bytebuddy.pool.TypePool;
  * returns {@code false}, which vanilla treats as "no save file" and answers with migration-zone
  * spawning, replacing the saved herd with wild animals at the next save.
  *
- * <p>PZ-update re-validation: {@code save()} and {@code load(String)} signatures, the {@code x},
+ * <p>Vanilla serializes into the 10 MB {@code SliceY.SliceBuffer} and reads a file back with one
+ * read into the same-sized array, so a cell past 10 MB can neither save nor load. Storm retries the
+ * save in bigger heap buffers and sizes the read buffer to the file.
+ *
+ * <p>PZ-update re-validation: {@code save()} and {@code load(String)} signatures, {@code
+ * load(String)} still reading the whole file in one read into the slice buffer, the {@code x},
  * {@code y}, {@code loaded}, {@code dataChanged}, {@code chunks} and {@code animalListToReattach}
  * fields, and {@code load()} still being the only caller that spawns on a {@code false} return.
  */
