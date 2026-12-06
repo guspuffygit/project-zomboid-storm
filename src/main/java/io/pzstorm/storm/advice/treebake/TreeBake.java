@@ -29,6 +29,9 @@ import zombie.iso.fboRenderChunk.FBORenderLevels;
  * tree redraw. Until a chunk redraws it keeps drawing whichever way it last did, and the picture
  * stays whole.
  *
+ * <p>{@link TreeBakeNeighbours} draws the parts of jumbo trees that reach past their own chunk
+ * texture into the neighbouring textures.
+ *
  * <p>All state belongs to MainThread.
  */
 public final class TreeBake {
@@ -53,8 +56,10 @@ public final class TreeBake {
             if (want != baking) {
                 baking = want;
                 modeChanges++;
+                TreeBakeNeighbours.clear();
                 invalidateTrees(playerIndex);
             }
+            TreeBakeNeighbours.frame();
         } catch (Throwable t) {
             failed = true;
             baking = false;
@@ -103,6 +108,14 @@ public final class TreeBake {
                 + " failed="
                 + failed
                 + " modeChanges="
-                + modeChanges;
+                + modeChanges
+                + " neighbourDrawFailed="
+                + TreeBakeNeighbours.failed
+                + " overflowChunks="
+                + TreeBakeNeighbours.entryCount()
+                + " borrowedDraws="
+                + TreeBakeNeighbours.borrowedDraws
+                + " neighbourInvalidations="
+                + TreeBakeNeighbours.neighbourInvalidations;
     }
 }

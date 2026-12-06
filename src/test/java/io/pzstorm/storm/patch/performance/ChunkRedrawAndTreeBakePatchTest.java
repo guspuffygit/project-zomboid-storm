@@ -20,6 +20,7 @@ class ChunkRedrawAndTreeBakePatchTest implements UnitTest {
     private static final String CELL = "zombie/iso/fboRenderChunk/FBORenderCell";
     private static final String BUDGET = "io/pzstorm/storm/advice/chunkredraw/ChunkRedrawBudget";
     private static final String BAKE = "io/pzstorm/storm/advice/treebake/TreeBake";
+    private static final String NEIGHBOURS = "io/pzstorm/storm/advice/treebake/TreeBakeNeighbours";
 
     private static byte[] read(String internalName) throws Exception {
         try (InputStream is =
@@ -62,10 +63,17 @@ class ChunkRedrawAndTreeBakePatchTest implements UnitTest {
                 WeaveCheck.count(
                         raw, "checkTreeTranslucency", null, CELL, "isTreeRenderedEveryFrame"));
         assertEquals(1, WeaveCheck.count(raw, null, null, CELL, "checkChunksWithTrees"));
+        assertEquals(
+                3, WeaveCheck.count(raw, "renderOneLevel", null, MANAGER, "endRenderChunkLevel"));
+        assertEquals(3, WeaveCheck.count(raw, null, null, MANAGER, "endRenderChunkLevel"));
 
         byte[] woven = new TreeBakePatch().transform(raw);
         assertEquals(1, WeaveCheck.count(woven, "checkChunksWithTrees", "(I)V", BAKE, "frame"));
         assertEquals(1, WeaveCheck.count(woven, null, null, BAKE, "frame"));
+        assertEquals(0, WeaveCheck.count(woven, null, null, MANAGER, "endRenderChunkLevel"));
+        assertEquals(
+                3,
+                WeaveCheck.count(woven, "renderOneLevel", null, NEIGHBOURS, "endRenderChunkLevel"));
     }
 
     @Test
@@ -75,5 +83,6 @@ class ChunkRedrawAndTreeBakePatchTest implements UnitTest {
                 new TreeBakePatch()
                         .transform(new FBORenderCellRenderLayerHoistPatch().transform(raw));
         assertEquals(1, WeaveCheck.count(woven, null, null, BAKE, "frame"));
+        assertEquals(3, WeaveCheck.count(woven, null, null, NEIGHBOURS, "endRenderChunkLevel"));
     }
 }
