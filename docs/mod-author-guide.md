@@ -80,6 +80,44 @@ connection (old character leaves, new one enters), so a handler that tracks who
 is online should treat `isConnectionClosed() == false` as a character swap rather
 than a leave.
 
+Animal deaths on the server: `OnAnimalDeathEvent` (`io.pzstorm.storm.event.lua`)
+fires once per animal and carries the cause.
+
+| Field | Meaning |
+|-------|---------|
+| `animal` | The `IsoAnimal` that died. |
+| `cause` | `AnimalDeathCause` (`io.pzstorm.storm.animal`), never null. |
+| `killer` | `IsoGameCharacter` for `PLAYER`, `ZOMBIE`, `ANIMAL` and `VEHICLE` (the driver); null otherwise or when unknown. |
+| `fatalDrop` | `AnimalFatalDrop` with the site, call path, health before and after, and hunger, thirst and geriatric state at the drop; null when none was recorded. |
+| `duringMetaCatchUp()` | True when the animal died while the server caught up on hours its chunk spent unloaded, so nobody saw it die. |
+
+Storm records the call that first takes an animal's health from above zero to
+zero or below (`IsoAnimal.setHealth`, or `IsoGameCharacter.applyDamage` for
+fire), and that call's site decides the cause. `attackedBy` only names the
+killer when the site is a hit, so an attacker from an earlier fight never
+claims a later starvation. The causes are:
+
+| Cause | Fatal site |
+|-------|-----------|
+| `PLAYER`, `ZOMBIE`, `ANIMAL` | Weapon hit (`IsoAnimal.hitConsequences`), `IsoGameCharacter.Kill`, animal fight (`IsoAnimal.HitByAnimal`), or a Lua kill that names the killer (`ISKillAnimal`, `ISKillAnimalInInventory`) |
+| `VEHICLE` | `VehicleDamage.process` (MP), `IsoAnimal.Hit` (SP) |
+| `VEHICLE_CRASH` | `IsoAnimal.carCrash` (trailer crash) |
+| `FIRE` | `IsoGameCharacter.ReduceHealthWhenBurning` |
+| `META_PREDATOR` | Anything under `IsoAnimal.checkKilledByMetaPredator`, inside or outside a hutch |
+| `NOT_MILKED` | `AnimalData.updateMilk` |
+| `STARVATION`, `THIRST`, `OLD_AGE` | `AnimalData.updateHealth`, split by hunger and thirst at the drop and the size of the step; `AnimalData.checkOld` is `OLD_AGE` |
+| `DIRTY_COOP` | `IsoHutch.updateAnimalHealthInside` |
+| `WILD_WOUNDED` | `BaseAnimalBehavior` drop-dead timer |
+| `DIED_AT_BIRTH` | `IsoAnimal.addBaby` (`dieatbirth` disorder) |
+| `LUA_SCRIPT` | A Lua call with no named killer (admin kill, mods) |
+| `SPAWNED_DEAD` | `zombie.randomizedWorld.*` (ranches, road kill, hunter camps) |
+| `LOADED_DEAD` | `IsoAnimal.load` |
+| `CORPSE_REMATERIALIZED` | `IsoAnimal.copyFrom`, `InventoryItem.createDefaultDeadBody`, `BaseVehicle` trailer loads |
+| `UNKNOWN` | No recorded drop, or a site Storm doesn't know |
+
+`AnimalDeathCauses.of(animal)` returns the same verdict outside the event.
+Client JVMs never fire `OnAnimalDeathEvent`.
+
 ## Typed packet events
 
 In addition to the raw `OnPacketReceivedEvent`, nearly every patched packet has

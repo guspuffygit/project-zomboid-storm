@@ -9,13 +9,14 @@ import net.bytebuddy.asm.Advice;
  * construct the {@code IsoDeadBody} directly.
  *
  * <p>Fires on entry, before {@code setHealth(0)}, so handlers see pre-kill vitals: a meta-predator
- * victim still has health &gt; 0 while a health-drain death arrives at &le; 0 — the only way to
- * tell the two causes apart.
+ * victim still has health &gt; 0 while a health-drain death arrives at &le; 0. A live victim's
+ * fatal drop is recorded here, with {@code killAnimal}'s caller as the site.
  */
 public class HutchKillAnimalAdvice {
 
     @Advice.OnMethodEnter
     public static void onEnter(@Advice.Argument(0) Object animal) {
+        AnimalFatalDrops.beforeHutchKill(animal);
         AnimalDeathEvents.triggerOnce(animal);
     }
 }

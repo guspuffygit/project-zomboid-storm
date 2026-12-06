@@ -2,6 +2,7 @@ package io.pzstorm.storm.advice.ondeath;
 
 import static io.pzstorm.storm.logging.StormLogger.LOGGER;
 
+import io.pzstorm.storm.animal.AnimalDeathCauses;
 import io.pzstorm.storm.metrics.AnimalSpawnMetrics;
 import java.util.Collections;
 import java.util.Set;
@@ -44,6 +45,7 @@ public final class AnimalDeathEvents {
         }
         AnimalSpawnMetrics.recordDeath();
         try {
+            AnimalDeathCauses.settle(animal);
             LuaEventManager.triggerEvent("OnDeath", animal);
             LuaEventManager.triggerEvent("OnAnimalDeath", animal);
         } catch (Throwable t) {
@@ -63,6 +65,7 @@ public final class AnimalDeathEvents {
             return;
         }
         attributeKill(animal, wielderObj);
+        AnimalFatalDrops.nameKiller(animal, wielderObj);
         triggerOnce(animal);
     }
 
@@ -72,7 +75,26 @@ public final class AnimalDeathEvents {
      * the state-machine death that follows loses the killer. Weapon kills already set {@code
      * attackedBy} in {@code hitConsequences}, hence the null guard.
      */
-    public static void attributeKill(Object animalObj, Object chrObj) {
+    public static void attributeSlaughter(Object animalObj, Object chrObj) {
+        attributeKill(animalObj, chrObj);
+        AnimalFatalDrops.nameKiller(animalObj, chrObj);
+    }
+
+    /**
+     * {@code IsoAnimal.HitByAnimal} exit: when this blow took the animal from alive to dead, the
+     * opponent is the killer, whatever stale attacker {@code attackedBy} still held.
+     */
+    public static void attributeAnimalBlow(Object animalObj, Object attackerObj, float before) {
+        if (animalObj instanceof IsoAnimal animal
+                && attackerObj instanceof IsoAnimal attacker
+                && before > 0.0F
+                && animal.getHealth() <= 0.0F) {
+            animal.setAttackedBy(attacker);
+            AnimalFatalDrops.nameKiller(animal, attacker);
+        }
+    }
+
+    private static void attributeKill(Object animalObj, Object chrObj) {
         if (animalObj instanceof IsoAnimal animal
                 && chrObj instanceof IsoGameCharacter chr
                 && animal.getHealth() <= 0.0F

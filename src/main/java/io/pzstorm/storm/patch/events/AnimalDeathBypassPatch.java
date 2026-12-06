@@ -27,6 +27,10 @@ import net.bytebuddy.pool.TypePool;
  *       fires from these seams.
  * </ul>
  *
+ * <p>{@code IsoAnimal.setHealth(float)} and {@code IsoGameCharacter.applyDamage(float)} record the
+ * call that first drops an animal's health to zero ({@code AnimalFatalDrops}), which decides the
+ * cause on {@code OnAnimalDeathEvent}.
+ *
  * <p>Deliberately NOT woven, because they re-materialize corpses of animals that already died (and
  * already fired events): {@code IsoButcherHook.removeHook}, {@code
  * BaseVehicle.removeAnimalFromTrailer}, corpse-item placement ({@code
@@ -58,13 +62,23 @@ public class AnimalDeathBypassPatch extends StormClassTransformer {
                                                 .and(ElementMatchers.takesArguments(1))));
             case "zombie.characters.IsoGameCharacter":
                 return builder.visit(
-                        Advice.to(
-                                        typePool.describe(PKG + "AnimalDeathSplatterAdvice")
-                                                .resolve(),
-                                        locator)
-                                .on(
-                                        ElementMatchers.named("doDeathSplatterAndSounds")
-                                                .and(ElementMatchers.takesArguments(3))));
+                                Advice.to(
+                                                typePool.describe(PKG + "AnimalDeathSplatterAdvice")
+                                                        .resolve(),
+                                                locator)
+                                        .on(
+                                                ElementMatchers.named("doDeathSplatterAndSounds")
+                                                        .and(ElementMatchers.takesArguments(3))))
+                        .visit(
+                                Advice.to(
+                                                typePool.describe(PKG + "AnimalHealthDropAdvice")
+                                                        .resolve(),
+                                                locator)
+                                        .on(
+                                                ElementMatchers.named("applyDamage")
+                                                        .and(
+                                                                ElementMatchers.takesArguments(
+                                                                        float.class))));
             case "zombie.characters.animals.IsoAnimal":
                 return builder.visit(
                                 Advice.to(
@@ -85,7 +99,17 @@ public class AnimalDeathBypassPatch extends StormClassTransformer {
                                                 locator)
                                         .on(
                                                 ElementMatchers.named("HitByAnimal")
-                                                        .and(ElementMatchers.takesArguments(2))));
+                                                        .and(ElementMatchers.takesArguments(2))))
+                        .visit(
+                                Advice.to(
+                                                typePool.describe(PKG + "AnimalHealthDropAdvice")
+                                                        .resolve(),
+                                                locator)
+                                        .on(
+                                                ElementMatchers.named("setHealth")
+                                                        .and(
+                                                                ElementMatchers.takesArguments(
+                                                                        float.class))));
             default:
                 throw new IllegalArgumentException(
                         "AnimalDeathBypassPatch has no advice for " + getClassName());
