@@ -882,6 +882,17 @@ max_over_time(storm_client_chunk_oldest_inflight_seconds[$__rate_interval])
 storm_client_chunk_inflight_timed_out
 ```
 
+### Client animal emitter sweep (ClientAnimalEmitterMetrics)
+
+**These series come from the game client**, registered only when the client JVM has `-DprometheusPort`, like the chunk streaming family above. `AnimalEmitterSweep` takes the sound emitters of animals outside the cell out of `SoundManager.emitters`, which otherwise keeps every client animal for the session. See *The client keeps every animal it has ever built* in [what-storm-changes.md](what-storm-changes.md).
+
+| Name | Type | Labels | What |
+|------|------|--------|------|
+| `storm_client_animal_emitters_total` | Counter | `op={released,restored}` | Emitters taken out of the set because their animal left the cell (`released`), and put back because it returned (`restored`). Three per animal. |
+| `storm_client_animal_emitters_parked` | Gauge | — | Released emitters whose animal is still reachable, as of the last sweep. Held, hutched and trailered animals sit here. |
+
+`released` should climb by about three per animal each time a pen unloads. `parked` should fall back after a pen unloads and the next GC runs. A `parked` that only grows means something besides `SoundManager` still holds the animals.
+
 ### Pool compaction (StormPoolCompactionMetrics)
 
 Health of `zombie.util.Pool`'s per-thread in-use `THashSet`s, measured and (when degenerate) compacted at the start of every world save by `StormPoolCompaction`. See the *Pool in-use set compaction* entry in [what-storm-changes.md](what-storm-changes.md) for the mechanism.

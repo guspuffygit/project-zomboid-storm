@@ -326,6 +326,19 @@ public class StormLauncher {
                     LOGGER.error("Failed to register the sound stream sweep", t);
                 }
 
+                try {
+                    eventDispatcher
+                            .getDeclaredMethod("registerEventHandler", Class.class)
+                            .invoke(
+                                    null,
+                                    classLoader.loadClass(
+                                            "io.pzstorm.storm.client.AnimalEmitterSweep"));
+                } catch (Throwable t) {
+                    // without the sweep, SoundManager keeps every client animal until the game
+                    // exits
+                    LOGGER.error("Failed to register the animal emitter sweep", t);
+                }
+
                 // Property name mirrors io.pzstorm.storm.client.HitchMonitor.ENABLED_PROPERTY
                 if (Boolean.getBoolean("storm.client.hitches")) {
                     try {
@@ -383,6 +396,15 @@ public class StormLauncher {
                             .invoke(null, clientChunkMetrics);
                 } catch (Throwable t) {
                     LOGGER.error("Failed to register client chunk stream metrics", t);
+                }
+
+                try {
+                    Class.forName(
+                            "io.pzstorm.storm.client.ClientAnimalEmitterMetrics",
+                            true,
+                            classLoader);
+                } catch (Throwable t) {
+                    LOGGER.error("Failed to register client animal emitter metrics", t);
                 }
             }
 
