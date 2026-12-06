@@ -13,6 +13,7 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -22,6 +23,7 @@ import sun.misc.Unsafe;
 import zombie.characters.IsoGameCharacter;
 import zombie.characters.animals.AnimalCell;
 import zombie.characters.animals.AnimalChunk;
+import zombie.characters.animals.AnimalGene;
 import zombie.characters.animals.IsoAnimal;
 import zombie.characters.animals.VirtualAnimal;
 import zombie.core.random.RandStandard;
@@ -91,7 +93,7 @@ class ApopAnimalTrackerTest implements UnitTest {
 
         AnimalCell b = cell(11, 10);
         IsoAnimal other = pen(b, animal(7, 10, "cow", (short) 301));
-        assertFalse(ApopAnimalTracker.loaded(b, 11, 10, chunks(b)));
+        assertTrue(ApopAnimalTracker.loaded(b, 11, 10, chunks(b)), "the new id must be saved");
 
         assertEquals(7, first.getAnimalID());
         assertNotEquals(7, other.getAnimalID());
@@ -149,6 +151,100 @@ class ApopAnimalTrackerTest implements UnitTest {
 
         assertTrue(hack.isEmpty());
         assertFalse(ApopAnimalTracker.isMember(10, 10, hen));
+    }
+
+    @Test
+    void loadHealsAHerdTwinAcrossCellsAndLeavesItsHerdAlone() throws Exception {
+        AnimalCell a = cell(43, 38);
+        IsoAnimal held = rabbit(6409, 30984, 1);
+        IsoAnimal mate = rabbit(6410, 30990, 2);
+        herd(a, held, mate);
+        ApopAnimalTracker.loaded(a, 43, 38, chunks(a));
+
+        AnimalCell b = cell(42, 38);
+        IsoAnimal moved = rabbit(6409, 30985, 1);
+        moved.setHoursSurvived(101);
+        IsoAnimal other = rabbit(6411, 30991, 3);
+        herd(b, moved, other);
+        assertFalse(ApopAnimalTracker.loaded(b, 42, 38, chunks(b)));
+
+        assertEquals(List.of(mate), animalsIn(a));
+        assertEquals(List.of(moved, other), animalsIn(b));
+        assertTrue(dataChanged(a));
+        assertEquals(6410, mate.getAnimalID());
+        assertEquals(6411, other.getAnimalID());
+    }
+
+    @Test
+    void loadKeepsTheFirstLoadedHerdCopyOnATie() throws Exception {
+        AnimalCell a = cell(43, 38);
+        IsoAnimal held = rabbit(6409, 30984, 1);
+        herd(a, held);
+        ApopAnimalTracker.loaded(a, 43, 38, chunks(a));
+
+        AnimalCell b = cell(42, 38);
+        IsoAnimal moved = rabbit(6409, 30985, 1);
+        IsoAnimal other = rabbit(6411, 30991, 3);
+        herd(b, moved, other);
+        assertTrue(ApopAnimalTracker.loaded(b, 42, 38, chunks(b)));
+
+        assertEquals(List.of(held), animalsIn(a));
+        assertEquals(List.of(other), animalsIn(b));
+    }
+
+    @Test
+    void loadHealsLiveTwinsSavedIntoOneFile() throws Exception {
+        AnimalCell b = cell(42, 38);
+        IsoAnimal first = rabbit(6409, 30984, 1);
+        IsoAnimal second = rabbit(6409, 30985, 1);
+        herd(b, first);
+        herd(b, second);
+
+        assertTrue(ApopAnimalTracker.loaded(b, 42, 38, chunks(b)));
+
+        assertEquals(List.of(first), animalsIn(b));
+        assertEquals(1, chunk(b).getVirtualAnimals().size());
+    }
+
+    @Test
+    void loadReidsADifferentHerdAnimalAndSavesTheNewId() throws Exception {
+        AnimalCell a = cell(43, 38);
+        IsoAnimal first = rabbit(6409, 30984, 1);
+        herd(a, first);
+        ApopAnimalTracker.loaded(a, 43, 38, chunks(a));
+
+        AnimalCell b = cell(42, 38);
+        IsoAnimal stranger = rabbit(6409, 30985, 2);
+        herd(b, stranger);
+        assertTrue(ApopAnimalTracker.loaded(b, 42, 38, chunks(b)));
+
+        assertEquals(6409, first.getAnimalID());
+        assertFalse(IsoAnimalWideIdAdvice.isVanillaRange(stranger.getAnimalID()));
+        assertEquals(List.of(stranger), animalsIn(b));
+    }
+
+    private static IsoAnimal rabbit(int animalId, int savedOid, int genomeSeed) throws Exception {
+        IsoAnimal animal = animal(animalId, 100, "rabdoe", (short) savedOid);
+        HashMap<String, AnimalGene> genome = new HashMap<>();
+        for (String name : new String[] {"maxSize", "meatRatio", "maxWeight"}) {
+            AnimalGene gene = new AnimalGene();
+            gene.name = name;
+            gene.id = genomeSeed * 1000 + name.length();
+            genome.put(name, gene);
+        }
+        animal.fullGenome = genome;
+        return animal;
+    }
+
+    /** Adds a wild migration-group virtual animal, as {@code saveRealAnimals} writes one. */
+    private static void herd(AnimalCell cell, IsoAnimal... members) throws Exception {
+        VirtualAnimal group = new VirtualAnimal();
+        group.id = 101213.0;
+        group.migrationGroup = "rabbit";
+        group.setX((int) getField(AnimalCell.class, cell, "x") * 256 + 8);
+        group.setY((int) getField(AnimalCell.class, cell, "y") * 256 + 8);
+        animals(group).addAll(List.of(members));
+        chunk(cell).getVirtualAnimals().add(group);
     }
 
     private static IsoAnimal hen(int animalId, double hours) throws Exception {

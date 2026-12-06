@@ -5,10 +5,10 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Decisions for a loaded pen animal whose animalId another animal already holds, either live or
- * loaded from another cell this session.
+ * Decisions for a loaded animal whose animalId another animal already holds, either live or loaded
+ * from another cell this session.
  */
-final class ApopPenDedupe {
+final class ApopLoadDedupe {
 
     enum Action {
         /** A different animal shares the id; give the incoming one a fresh id. */
@@ -19,7 +19,7 @@ final class ApopPenDedupe {
         DROP_INCOMING
     }
 
-    private ApopPenDedupe() {}
+    private ApopLoadDedupe() {}
 
     static boolean sameAnimal(
             String incomingType, String existingType, boolean oidMatch, boolean genomeMatch) {

@@ -6,9 +6,10 @@ import net.bytebuddy.asm.Advice;
 /**
  * Advice on {@code AnimalCell.load(String)}. Entry sizes the per-thread read buffer to a file
  * larger than 10 MB. A file that loads goes to {@link ApopAnimalTracker#loaded}, which dedupes its
- * pen animals and marks the cell dirty when it dropped a stale copy. A failed load of an existing
- * file goes to {@link ApopCellFiles#onLoadFailed} and then reports success, so {@code
- * AnimalCell.load()} does not spawn wild animals over a cell whose saved animals are still on disk.
+ * animals and marks the cell dirty when it dropped a stale copy or re-id'd an animal. A failed load
+ * of an existing file goes to {@link ApopCellFiles#onLoadFailed} and then reports success, so
+ * {@code AnimalCell.load()} does not spawn wild animals over a cell whose saved animals are still
+ * on disk.
  */
 public class AnimalCellLoadFileAdvice {
 

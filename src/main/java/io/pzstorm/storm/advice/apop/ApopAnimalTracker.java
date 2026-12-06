@@ -3,7 +3,7 @@ package io.pzstorm.storm.advice.apop;
 import static io.pzstorm.storm.logging.StormLogger.LOGGER;
 
 import io.pzstorm.storm.advice.apop.ApopCustody.Spot;
-import io.pzstorm.storm.advice.apop.ApopPenDedupe.Action;
+import io.pzstorm.storm.advice.apop.ApopLoadDedupe.Action;
 import io.pzstorm.storm.advice.isoanimalwideid.IsoAnimalWideIdAdvice;
 import io.pzstorm.storm.hotreload.MainThreadQueue;
 import io.pzstorm.storm.metrics.AnimalSpawnMetrics;
@@ -28,14 +28,14 @@ import zombie.characters.animals.VirtualAnimal;
 import zombie.popman.animal.AnimalInstanceManager;
 
 /**
- * Applies {@link ApopCustody} to {@code AnimalCell} saves and dedupes pen animals as cell files
- * load.
+ * Applies {@link ApopCustody} to {@code AnimalCell} saves and dedupes animals as cell files load.
  *
  * <p>Save: {@link #hold} adds each departed member that still exists to the cell's {@code
  * saveRealAnimalHack} at its last saved position, and {@link #committed} records the file once it
- * is durably written. Load: {@link #loaded} checks each pen animal (virtual id 0) against the
- * animals already loaded this session and the live animal map. A copy of the same animal keeps the
- * one with more hours survived; a different animal with the same animalId gets a fresh id.
+ * is durably written. Load: {@link #loaded} checks every animal in the file, pen and migration
+ * group alike, against the animals already loaded this session and the live animal map. A copy of
+ * the same animal keeps the one with more hours survived; a different animal with the same animalId
+ * gets a fresh id. Herd members have their own animalIds and genomes, so a herd is never merged.
  */
 public final class ApopAnimalTracker {
 
@@ -167,7 +167,7 @@ public final class ApopAnimalTracker {
     /**
      * Runs after {@code AnimalCell.load(String)} read the cell's file.
      *
-     * @return true when a stale copy was dropped from this cell, so its file must be saved again
+     * @return true when this cell's animals changed, so its file must be saved again
      */
     public static boolean loaded(Object cell, int x, int y, Object[] chunks) {
         if (GROUP_ANIMALS == null || chunks == null) {
@@ -181,7 +181,7 @@ public final class ApopAnimalTracker {
                 if (chunkRef instanceof AnimalChunk chunk) {
                     for (VirtualAnimal group : new ArrayList<>(chunk.getVirtualAnimals())) {
                         for (IsoAnimal animal : new ArrayList<>(animals(group))) {
-                            if (group.id == 0.0 && load.dropIncoming(animal)) {
+                            if (load.dropIncoming(animal)) {
                                 removeFromGroup(chunk, group, animal);
                                 load.emptied.add(chunk);
                                 load.dirty = true;
@@ -198,7 +198,7 @@ public final class ApopAnimalTracker {
             CUSTODY.loaded(key, load.found);
             return load.dirty;
         } catch (Throwable t) {
-            warnOnce("load", "Apop pen dedupe failed for a cell load", t);
+            warnOnce("load", "Apop animal dedupe failed for a cell load", t);
             return false;
         }
     }
@@ -257,17 +257,17 @@ public final class ApopAnimalTracker {
             short existingCurrent =
                     registered ? existing.getOnlineID() : AnimalOidContinuity.NO_SAVED_ID;
             boolean same =
-                    ApopPenDedupe.sameAnimal(
+                    ApopLoadDedupe.sameAnimal(
                             incoming.getAnimalType(),
                             existing.getAnimalType(),
-                            ApopPenDedupe.oidMatches(incomingOid, existingSaved, existingCurrent),
-                            ApopPenDedupe.genomeMatches(genome(incoming), genome(existing)));
+                            ApopLoadDedupe.oidMatches(incomingOid, existingSaved, existingCurrent),
+                            ApopLoadDedupe.genomeMatches(genome(incoming), genome(existing)));
             boolean liveRemovable =
                     registered
                             && existing.getCurrentSquare() != null
                             && MainThreadQueue.isMainThread();
             Action action =
-                    ApopPenDedupe.decide(
+                    ApopLoadDedupe.decide(
                             same,
                             incoming.getHoursSurvived(),
                             existing.getHoursSurvived(),
@@ -277,6 +277,7 @@ public final class ApopAnimalTracker {
                     int fresh = IsoAnimalWideIdAdvice.allocate();
                     incoming.setAnimalID(fresh);
                     index(fresh, incoming, incomingOid);
+                    dirty = true;
                     AnimalSpawnMetrics.recordLoadDedupe("reid");
                     LOGGER.info(
                             "Animal cell {},{}: {} animalId {} clashes with a different {} ({});"

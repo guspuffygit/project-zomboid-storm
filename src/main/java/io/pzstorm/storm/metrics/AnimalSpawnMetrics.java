@@ -151,7 +151,7 @@ public final class AnimalSpawnMetrics {
             Counter.builder()
                     .name("pz_animal_load_dedupe_total")
                     .help(
-                            "Pen animals loaded from apop_x_y.bin whose animalId another animal"
+                            "Animals loaded from apop_x_y.bin whose animalId another animal"
                                     + " already held. dropped_stale = the same animal, so the copy"
                                     + " with fewer hours survived was dropped; reid = a different"
                                     + " animal, so the loaded one got a fresh animalId.")

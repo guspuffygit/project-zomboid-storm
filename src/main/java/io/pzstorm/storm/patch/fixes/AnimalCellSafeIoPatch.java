@@ -26,7 +26,7 @@ import net.bytebuddy.pool.TypePool;
  * file before B's file holds it. A crash or a failed B save between the two loses it, and a
  * crossing that only B saves leaves a stale copy in A. {@link
  * io.pzstorm.storm.advice.apop.ApopAnimalTracker} keeps the animal in A's file until B's file holds
- * it and dedupes pen animals as files load.
+ * it and dedupes animals as files load.
  *
  * <p>PZ-update re-validation: {@code save()} and {@code load(String)} signatures, {@code
  * load(String)} still reading the whole file in one read into the slice buffer, the {@code x},
