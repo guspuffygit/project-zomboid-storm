@@ -41,6 +41,11 @@ import zombie.popman.animal.AnimalInstanceManager;
  * <p>Nothing changes until the new item is in the container. Any failure before the parent is
  * deleted puts the old item and hands back, discards the grown animal and leaves the parent to try
  * again at its next stage check.
+ *
+ * <p>An animal that is back in the world can still point at the container that once held it, for
+ * example a hand-carried chick released from a coop. When no item in that container holds it and it
+ * sits on a square or in the cell's object lists, this clears the stale link and skips the grow for
+ * one tick, so vanilla's world branch grows it on the next stage check.
  */
 public final class AnimalContainerGrowFix {
 
@@ -67,6 +72,18 @@ public final class AnimalContainerGrowFix {
 
         AnimalInventoryItem oldItem = findItem(container, parent);
         if (oldItem == null) {
+            if (isLoose(parent)) {
+                parent.container = null;
+                if (shouldLog(parent.getAnimalID())) {
+                    LOGGER.info(
+                            "AnimalContainerGrowFix: animalId={} is in the world but still points"
+                                    + " at a {} container that does not hold it; cleared the"
+                                    + " link, grows next tick",
+                            parent.getAnimalID(),
+                            container.getType());
+                }
+                return true;
+            }
             warn(parent, newType, "no item in its " + container.getType() + " container holds it");
             return true;
         }
@@ -154,6 +171,24 @@ public final class AnimalContainerGrowFix {
             }
             return true;
         }
+    }
+
+    /**
+     * True when the animal is in the world rather than held. {@code AnimalInventoryItem.update}
+     * nulls a held animal's square before it ticks it, and a held animal is never in the cell's
+     * object or add list.
+     */
+    static boolean isLoose(boolean onSquare, boolean inCellLists) {
+        return onSquare || inCellLists;
+    }
+
+    private static boolean isLoose(IsoAnimal animal) {
+        IsoCell cell = animal.getCell();
+        boolean inCellLists =
+                cell != null
+                        && (cell.getObjectList().contains(animal)
+                                || cell.getAddList().contains(animal));
+        return isLoose(animal.getSquare() != null, inCellLists);
     }
 
     private static AnimalInventoryItem findItem(ItemContainer container, IsoAnimal animal) {
