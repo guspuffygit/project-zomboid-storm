@@ -118,6 +118,14 @@ claims a later starvation. The causes are:
 `AnimalDeathCauses.of(animal)` returns the same verdict outside the event.
 Client JVMs never fire `OnAnimalDeathEvent`.
 
+Animal id moves on the server: `OnAnimalReidEvent` (`getAnimal()`, `getOldId()`,
+`getNewId()`, `getReason()`, `getClaimant()`) fires on the main thread each time
+Storm moves a registered animal to a fresh onlineID to settle an id conflict.
+`getClaimant()` is the animal that keeps the old id. The reasons are the
+constants `ADOPT_EVICT`, `COLLISION_EVICT` and `MAP_COLLISION` on the event class.
+Clients drop the old id and request the animal again under the new one, so a
+handler that keys state by onlineID should move it on this event.
+
 ## Typed packet events
 
 In addition to the raw `OnPacketReceivedEvent`, nearly every patched packet has

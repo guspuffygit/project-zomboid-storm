@@ -249,7 +249,7 @@ public final class IsoAnimalMapInvariant {
                 manager.add(self, fresh);
                 IsoObjectIdPoolMetrics.recordAnimalMapCollision();
                 if (!sentinel) {
-                    AnimalOidContinuity.notifyIdMoved(id);
+                    AnimalOidContinuity.notifyIdMoved(self, id, fresh, inMap);
                 }
                 break;
             case NONE:

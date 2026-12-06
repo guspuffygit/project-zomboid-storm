@@ -2,6 +2,8 @@ package io.pzstorm.storm.patch.fixes;
 
 import static io.pzstorm.storm.logging.StormLogger.LOGGER;
 
+import io.pzstorm.storm.event.core.StormEventDispatcher;
+import io.pzstorm.storm.event.zomboid.OnAnimalReidEvent;
 import io.pzstorm.storm.metrics.IsoObjectIdPoolMetrics;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -190,7 +192,7 @@ public final class AnimalOidContinuity {
                 IsoObjectIdPoolMetrics.recordAnimalOidRestored();
                 return true;
             case EVICT:
-                if (!evict(occupant, saved, manager)) {
+                if (!evict(occupant, saved, manager, OnAnimalReidEvent.ADOPT_EVICT, self)) {
                     return false;
                 }
                 manager.add(self, saved);
@@ -247,7 +249,7 @@ public final class AnimalOidContinuity {
                 IsoObjectIdPoolMetrics.recordAnimalSuperseded();
                 return true;
             case EVICT_OCCUPANT:
-                if (evict(occupant, id, manager)) {
+                if (evict(occupant, id, manager, OnAnimalReidEvent.COLLISION_EVICT, self)) {
                     manager.add(self, id);
                     IsoObjectIdPoolMetrics.recordAnimalOidEvicted();
                     return true;
@@ -261,19 +263,30 @@ public final class AnimalOidContinuity {
 
     /**
      * Clients may hold this animal's copy under {@code oldId}; make them drop and re-request it.
+     * {@code claimant} is the animal that keeps {@code oldId}.
      */
-    static void notifyIdMoved(short oldId) {
+    static void notifyIdMoved(IsoAnimal animal, short oldId, short newId, IsoAnimal claimant) {
         AnimalSynchronizationManager.getInstance().delete(oldId);
         IsoObjectIdPoolMetrics.recordAnimalCollisionMoved();
+        StormEventDispatcher.dispatchEvent(
+                new OnAnimalReidEvent(
+                        animal, oldId, newId, OnAnimalReidEvent.MAP_COLLISION, claimant));
     }
 
-    private static boolean evict(IsoAnimal occupant, short id, AnimalInstanceManager manager) {
+    private static boolean evict(
+            IsoAnimal occupant,
+            short id,
+            AnimalInstanceManager manager,
+            String reason,
+            IsoAnimal claimant) {
         short fresh = manager.allocateID();
         if (fresh == IsoAnimalMapInvariant.ID_INVALID) {
             return false;
         }
         manager.add(occupant, fresh);
         AnimalSynchronizationManager.getInstance().delete(id);
+        StormEventDispatcher.dispatchEvent(
+                new OnAnimalReidEvent(occupant, id, fresh, reason, claimant));
         return true;
     }
 
