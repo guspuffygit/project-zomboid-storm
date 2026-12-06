@@ -5,6 +5,9 @@ import io.pzstorm.storm.event.zomboid.OnPlayerEnterWorldEvent;
 import io.pzstorm.storm.event.zomboid.OnPlayerLeaveWorldEvent;
 import io.pzstorm.storm.metrics.IsoObjectIdPoolMetrics;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Set;
+import java.util.WeakHashMap;
 import zombie.characters.IsoPlayer;
 import zombie.characters.animals.IsoAnimal;
 import zombie.inventory.InventoryItem;
@@ -39,11 +42,17 @@ import zombie.popman.animal.AnimalSynchronizationManager;
  *
  * <p>Death needs neither, because the corpse takes over the inventory before the character leaves
  * the world, and those items keep ticking under the corpse.
+ *
+ * <p>All of it runs only while {@code Storm.AnimalHeldFixes} is on. A player whose items {@link
+ * #onEnterWorld} put on the tick still has them taken off when leaving after the option went off.
  */
 public final class AnimalHeldInventory {
 
     private static final int MAX_CONTAINER_DEPTH = 4;
     private static final int MAX_PARENT_WALK = 16;
+
+    private static final Set<IsoPlayer> TICKING =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
     private AnimalHeldInventory() {}
 
@@ -54,7 +63,7 @@ public final class AnimalHeldInventory {
      * back to their saved ids first means no client ever receives the fresh ones.
      */
     public static void adoptHeld(Object playerRef) {
-        if (!GameServer.server) {
+        if (!GameServer.server || !AnimalFixOptions.heldFixes()) {
             return;
         }
         try {
@@ -87,7 +96,7 @@ public final class AnimalHeldInventory {
 
     @SubscribeEvent
     public static void onEnterWorld(OnPlayerEnterWorldEvent event) {
-        if (!GameServer.server) {
+        if (!GameServer.server || !AnimalFixOptions.heldFixes()) {
             return;
         }
         try {
@@ -102,6 +111,7 @@ public final class AnimalHeldInventory {
                 cell.addToProcessItems(animals.get(i));
             }
             if (!animals.isEmpty()) {
+                TICKING.add(player);
                 IsoObjectIdPoolMetrics.recordAnimalHeldTicking(animals.size());
             }
         } catch (Throwable t) {
@@ -119,6 +129,10 @@ public final class AnimalHeldInventory {
         }
         try {
             IsoPlayer player = event.getPlayer();
+            boolean ticking = player != null && TICKING.remove(player);
+            if (!ticking && !AnimalFixOptions.heldFixes()) {
+                return;
+            }
             IsoCell cell = IsoWorld.instance != null ? IsoWorld.instance.currentCell : null;
             if (player == null || cell == null) {
                 return;
@@ -145,6 +159,9 @@ public final class AnimalHeldInventory {
      * {@code true}. Main thread.
      */
     static boolean dropIfOrphaned(IsoAnimal animal, AnimalInstanceManager manager) {
+        if (!AnimalFixOptions.heldFixes()) {
+            return false;
+        }
         ItemContainer container = animal.getContainer();
         if (container == null) {
             return false;

@@ -60,6 +60,9 @@ public final class AnimalContainerGrowFix {
      * this method either grew it or kept it. Returns {@code false} for every other animal.
      */
     public static boolean handle(IsoAnimal parent, String newType) {
+        if (!AnimalFixOptions.heldFixes()) {
+            return false;
+        }
         ItemContainer container = parent.getContainer();
         if (container == null || parent.getVehicle() != null) {
             return false;

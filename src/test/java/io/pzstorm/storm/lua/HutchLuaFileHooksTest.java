@@ -40,6 +40,9 @@ class HutchLuaFileHooksTest implements UnitTest {
             ISPutAnimalInHutch = { complete = function() calls.vanilla = true end }
             ISHutchMenu = { onPutAnimalInsideHutch = function(hutch, player) calls.walked = true end }
             print = function(s) calls.printed = s end
+            server = true
+            isServer = function() return server end
+            SandboxVars = { Storm = { AnimalCoopFixes = true } }
 
             local behavior = { setHourBeforeLeavingHutch = function(self, h) calls.hour = h end }
             local animal = {
@@ -163,6 +166,29 @@ class HutchLuaFileHooksTest implements UnitTest {
         assertNull(calls.rawget("itemId"));
         assertNull(calls.rawget("printed"));
         assertNull(((KahluaTable) env.rawget("character")).rawget("primary"));
+    }
+
+    @Test
+    void serverWithCoopFixesOffRunsVanilla() throws Exception {
+        run(resource(PUT_HOOK));
+        run("SandboxVars.Storm.AnimalCoopFixes = false");
+        run("makeAction(false, false):complete()");
+
+        KahluaTable calls = calls();
+        assertEquals(Boolean.TRUE, calls.rawget("vanilla"));
+        assertNull(calls.rawget("added"));
+        assertNull(calls.rawget("halo"));
+    }
+
+    @Test
+    void singlePlayerRunsTheHookWithoutTheOption() throws Exception {
+        run(resource(PUT_HOOK));
+        run("server = false SandboxVars = {}");
+        run("makeAction(false, false):complete()");
+
+        KahluaTable calls = calls();
+        assertNull(calls.rawget("vanilla"));
+        assertEquals("IGUI_PutAnimalInHutch_HutchFull", calls.rawget("halo"));
     }
 
     @Test

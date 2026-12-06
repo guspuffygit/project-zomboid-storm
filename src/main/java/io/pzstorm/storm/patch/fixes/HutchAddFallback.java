@@ -57,6 +57,9 @@ public final class HutchAddFallback {
         if (hutch.addAnimalInside(animal)) {
             return true;
         }
+        if (!AnimalFixOptions.coopFixes()) {
+            return false;
+        }
         try {
             boolean inside = animal.hutch == hutch && hutch.animalInside.containsValue(animal);
             if (needsRelease(

@@ -9,6 +9,7 @@ import io.pzstorm.storm.advice.apop.ApopMotherRelink.Outcome;
 import io.pzstorm.storm.advice.isoanimalwideid.IsoAnimalWideIdAdvice;
 import io.pzstorm.storm.hotreload.MainThreadQueue;
 import io.pzstorm.storm.metrics.AnimalSpawnMetrics;
+import io.pzstorm.storm.patch.fixes.AnimalFixOptions;
 import io.pzstorm.storm.patch.fixes.AnimalOidContinuity;
 import io.pzstorm.storm.util.StormServerTaskQueue;
 import java.lang.ref.WeakReference;
@@ -47,6 +48,8 @@ import zombie.popman.animal.AnimalInstanceManager;
  * moves each baby to the holder its genome names, or back onto the old id when the genome names
  * none and the link is untrusted. {@link ApopReidLedger} keeps the re-ids for cells that load later
  * in the session.
+ *
+ * <p>All of it runs only while {@code Storm.AnimalCellCustody} is on.
  */
 public final class ApopAnimalTracker {
 
@@ -180,6 +183,9 @@ public final class ApopAnimalTracker {
 
     /** Runs on every exit from {@code AnimalCell.load(String)}, so every loaded cell is known. */
     public static void seen(Object cell, int x, int y) {
+        if (!AnimalFixOptions.cellCustody()) {
+            return;
+        }
         CELLS.put(ApopCellFiles.key(x, y), cell);
     }
 
@@ -189,7 +195,7 @@ public final class ApopAnimalTracker {
      * @return true when this cell's animals changed, so its file must be saved again
      */
     public static boolean loaded(Object cell, int x, int y, Object[] chunks) {
-        if (GROUP_ANIMALS == null || chunks == null) {
+        if (GROUP_ANIMALS == null || chunks == null || !AnimalFixOptions.cellCustody()) {
             return false;
         }
         try {
@@ -756,7 +762,7 @@ public final class ApopAnimalTracker {
         }
     }
 
-    /** Forgets every cell and animal (tests). */
+    /** Forgets every cell and animal. */
     static void reset() {
         ApopReidLedger.reset();
         ApopMotherRelink.reset();

@@ -41,7 +41,7 @@ public final class HutchNestBoxStay {
      * @param animalRef the {@code IsoAnimal} about to lay
      */
     public static boolean holdInNest(Object hutchRef, Object animalRef) {
-        if (!GameServer.server) {
+        if (!GameServer.server || !AnimalFixOptions.coopFixes()) {
             return false;
         }
         try {

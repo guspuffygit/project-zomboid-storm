@@ -38,7 +38,7 @@ public final class HutchNestBoxRelease {
 
     /** Enter advice of {@code IsoHutch.releaseAllAnimals()}. Main thread. */
     public static void releaseOnDestroy(Object hutchRef) {
-        if (!GameServer.server) {
+        if (!GameServer.server || !AnimalFixOptions.coopFixes()) {
             return;
         }
         try {
@@ -80,7 +80,7 @@ public final class HutchNestBoxRelease {
      * because a chunk unload saves the coop after this runs.
      */
     public static void releaseOnRemove(Object hutchRef) {
-        if (!GameServer.server) {
+        if (!GameServer.server || !AnimalFixOptions.coopFixes()) {
             return;
         }
         try {

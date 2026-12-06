@@ -12,7 +12,7 @@ public class HutchEnterDetachAdvice {
     @Advice.OnMethodExit
     public static void onExit(@Advice.Return boolean added, @Advice.Argument(0) Object animal) {
         if (added) {
-            AnimalHolderDetach.detach(animal);
+            AnimalHolderDetach.detachOnHutchEnter(animal);
         }
     }
 }

@@ -3,6 +3,7 @@ package io.pzstorm.storm.advice.apop;
 import static io.pzstorm.storm.logging.StormLogger.LOGGER;
 
 import io.pzstorm.storm.metrics.AnimalSpawnMetrics;
+import io.pzstorm.storm.patch.fixes.AnimalFixOptions;
 import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -73,6 +74,15 @@ public final class ApopCellFiles {
     private ApopCellFiles() {}
 
     /**
+     * Drops all custody state under the save lock, when {@code Storm.AnimalCellCustody} goes off.
+     */
+    public static void forgetCustody() {
+        synchronized (SAVE_LOCK) {
+            ApopAnimalTracker.reset();
+        }
+    }
+
+    /**
      * Replaces {@code AnimalCell.save()}. Empties {@code hack}, the cell's {@code
      * saveRealAnimalHack}, on every path except {@link #VANILLA}, so a failed save does not leave
      * stale entries for the next {@code saveRealAnimals} to add to.
@@ -119,7 +129,9 @@ public final class ApopCellFiles {
         synchronized (SAVE_LOCK) {
             try {
                 ApopAnimalTracker.Plan plan =
-                        quarantined ? null : ApopAnimalTracker.hold(cell, x, y, chunks, hack);
+                        quarantined || !AnimalFixOptions.cellCustody()
+                                ? null
+                                : ApopAnimalTracker.hold(cell, x, y, chunks, hack);
                 int result = save(serialize, cell, x, y, live, quarantined, maxBytes);
                 if (result == DONE && plan != null) {
                     ApopAnimalTracker.committed(plan);

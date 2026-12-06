@@ -18,6 +18,7 @@ import io.pzstorm.storm.los.StormPlayerLos;
 import io.pzstorm.storm.los.StormServerLosConfig;
 import io.pzstorm.storm.los.ZombieVehicleOcclusion;
 import io.pzstorm.storm.map.StormCellUnloadBudget;
+import io.pzstorm.storm.patch.fixes.AnimalFixOptions;
 import io.pzstorm.storm.patch.fixes.AnimalZoneContainment;
 import io.pzstorm.storm.patch.fixes.AnimalZoneSafehouseGuard;
 import io.pzstorm.storm.patch.fixes.HutchDirtRateFix;
@@ -94,6 +95,11 @@ public final class StormPerformanceSandboxApplier {
             "Storm.LoginQueueMaxConcurrentLoaders";
     public static final String OPT_KEEP_CELLS_WARM = "Storm.KeepCellsWarm";
     public static final String OPT_MAX_WARM_CELLS = "Storm.MaxWarmCells";
+    public static final String OPT_ANIMAL_CELL_CUSTODY = "Storm.AnimalCellCustody";
+    public static final String OPT_ANIMAL_HELD_FIXES = "Storm.AnimalHeldFixes";
+    public static final String OPT_ANIMAL_COOP_FIXES = "Storm.AnimalCoopFixes";
+    public static final String OPT_ANIMAL_MAP_CLEANUP = "Storm.AnimalMapCleanup";
+    public static final String OPT_ANIMAL_SYNC_FAIRNESS = "Storm.AnimalSyncFairness";
 
     /** Set on the first legitimately-early {@link #applyServerFps()} skip at boot. */
     private static boolean serverFpsSkippedOnce;
@@ -155,6 +161,34 @@ public final class StormPerformanceSandboxApplier {
         applyLoginQueueMaxConcurrentLoaders();
         applyMaxWarmCells();
         applyKeepCellsWarm();
+        applyAnimalFixOptions();
+    }
+
+    /**
+     * Pushes the five {@code Storm.Animal*} fix options through {@link AnimalFixOptions}. A missing
+     * option leaves its group as it was.
+     */
+    private static void applyAnimalFixOptions() {
+        Boolean value = readBooleanOption(OPT_ANIMAL_CELL_CUSTODY);
+        if (value != null) {
+            AnimalFixOptions.setCellCustody(value);
+        }
+        value = readBooleanOption(OPT_ANIMAL_HELD_FIXES);
+        if (value != null) {
+            AnimalFixOptions.setHeldFixes(value);
+        }
+        value = readBooleanOption(OPT_ANIMAL_COOP_FIXES);
+        if (value != null) {
+            AnimalFixOptions.setCoopFixes(value);
+        }
+        value = readBooleanOption(OPT_ANIMAL_MAP_CLEANUP);
+        if (value != null) {
+            AnimalFixOptions.setMapCleanup(value);
+        }
+        value = readBooleanOption(OPT_ANIMAL_SYNC_FAIRNESS);
+        if (value != null) {
+            AnimalFixOptions.setSyncFairness(value);
+        }
     }
 
     /**

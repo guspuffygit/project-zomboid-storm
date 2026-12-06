@@ -3,6 +3,7 @@ package io.pzstorm.storm.advice.apop;
 import static io.pzstorm.storm.logging.StormLogger.LOGGER;
 
 import io.pzstorm.storm.metrics.AnimalSpawnMetrics;
+import io.pzstorm.storm.patch.fixes.AnimalFixOptions;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -203,7 +204,7 @@ public final class ApopMotherRelink {
      * to search for when that id was re-id'd this session and the genome names the mother.
      */
     public static void beforeReattach(IsoAnimal baby) {
-        if (!ApopReidLedger.isActive() || baby == null) {
+        if (baby == null || !ApopReidLedger.isActive() || !AnimalFixOptions.cellCustody()) {
             return;
         }
         try {

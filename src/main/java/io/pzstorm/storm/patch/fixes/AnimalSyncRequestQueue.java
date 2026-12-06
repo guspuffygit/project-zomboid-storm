@@ -27,6 +27,9 @@ import zombie.popman.animal.AnimalInstanceManager;
  * client within {@link #ANSWERED_WINDOW_MS}, because that reply is still on its way, and ids no
  * longer in the animal map. {@link #keepLeftover} puts the rest back after vanilla clears the set,
  * so the next frame answers them. Server main thread only, like the vanilla fields.
+ *
+ * <p>Runs only while {@code Storm.AnimalSyncFairness} is on. {@link #keepLeftover} acts only on
+ * what {@link #takeBatch} held back in the same call, so it needs no check of its own.
  */
 public final class AnimalSyncRequestQueue {
 
@@ -39,6 +42,12 @@ public final class AnimalSyncRequestQueue {
 
     private AnimalSyncRequestQueue() {}
 
+    /** Forgets recent answers. Runs when {@code Storm.AnimalSyncFairness} goes off. Main thread. */
+    static void reset() {
+        ANSWERED.clear();
+        lastSweep = 0L;
+    }
+
     static final class Batch {
         final HashSet<Short> leftover = new HashSet<>();
         int answered;
@@ -50,7 +59,8 @@ public final class AnimalSyncRequestQueue {
     public static boolean merge(Object requestsRef, Object connectionRef, Object requestRef) {
         if (!(requestsRef instanceof HashMap<?, ?> requests)
                 || !(connectionRef instanceof UdpConnection connection)
-                || !(requestRef instanceof HashSet<?> request)) {
+                || !(requestRef instanceof HashSet<?> request)
+                || !AnimalFixOptions.syncFairness()) {
             return false;
         }
         try {
@@ -67,7 +77,8 @@ public final class AnimalSyncRequestQueue {
     /** Enter advice of {@code sendUpdateToClient}. Returns the ids held back, or null. */
     public static Object takeBatch(Object requestsRef, Object connectionRef) {
         if (!(requestsRef instanceof HashMap<?, ?> requests)
-                || !(connectionRef instanceof UdpConnection connection)) {
+                || !(connectionRef instanceof UdpConnection connection)
+                || !AnimalFixOptions.syncFairness()) {
             return null;
         }
         try {

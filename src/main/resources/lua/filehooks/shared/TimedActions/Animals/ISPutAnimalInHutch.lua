@@ -10,12 +10,20 @@
 -- This complete() keeps the animal in the player's hands when the add fails.
 -- The add also returns false when the coop already holds this animal. The hook
 -- then lets the coop keep her, clears her item id and drops the hand item.
+--
+-- On a server it runs only while Storm.AnimalCoopFixes is on, and calls the
+-- game's complete() otherwise.
 
 if not ISPutAnimalInHutch or not ISPutAnimalInHutch.complete then
     return
 end
 
+local vanillaComplete = ISPutAnimalInHutch.complete
+
 function ISPutAnimalInHutch:complete()
+    if isServer() and not (SandboxVars.Storm and SandboxVars.Storm.AnimalCoopFixes) then
+        return vanillaComplete(self)
+    end
     local item = self.character:getPrimaryHandItem()
     if not item or not instanceof(item, "AnimalInventoryItem") then
         return false

@@ -32,6 +32,9 @@ import zombie.network.packets.character.AnimalUpdatePacket;
  * cursor sweeps the oid space and stays put through frames without overflow, so every owed animal
  * is sent within one sweep. A client without overflow last frame keeps vanilla order and pays
  * nothing. Server main thread only, like the vanilla fields.
+ *
+ * <p>Runs only while {@code Storm.AnimalSyncFairness} is on. With it off, {@link #enter} leaves
+ * vanilla's list alone and sets no active client, so {@link #exit} does nothing.
  */
 public final class AnimalSyncFairScan {
 
@@ -46,6 +49,19 @@ public final class AnimalSyncFairScan {
     private static boolean overflowSeen;
 
     private AnimalSyncFairScan() {}
+
+    /**
+     * Forgets every client's carry, cursor and owed updates. Runs when {@code
+     * Storm.AnimalSyncFairness} goes off. Main thread.
+     */
+    static void reset() {
+        STATES.clear();
+        ROTATED.clear();
+        activeConnection = null;
+        activeState = null;
+        activeRotated = false;
+        overflowSeen = false;
+    }
 
     static final class ClientState {
         Short cursor;
@@ -105,7 +121,9 @@ public final class AnimalSyncFairScan {
             Object packetPending,
             Object packetUpdated,
             long now) {
-        if (connection == null || !(toSendList instanceof Collection<?> list)) {
+        if (connection == null
+                || !(toSendList instanceof Collection<?> list)
+                || !AnimalFixOptions.syncFairness()) {
             return toSendList;
         }
         try {

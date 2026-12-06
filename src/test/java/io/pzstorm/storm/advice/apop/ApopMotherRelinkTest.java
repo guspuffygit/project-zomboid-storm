@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.pzstorm.storm.UnitTest;
 import io.pzstorm.storm.advice.apop.ApopMotherRelink.Candidate;
 import io.pzstorm.storm.advice.reattachbacktomom.FilterVehicleAnimalsAdvice;
+import io.pzstorm.storm.patch.fixes.AnimalFixOptions;
 import java.lang.reflect.Field;
 import java.util.HashMap;
 import java.util.List;
@@ -39,6 +40,7 @@ class ApopMotherRelinkTest implements UnitTest {
     @BeforeEach
     void setUp() {
         savedServerFlag = GameServer.server;
+        AnimalFixOptions.setAll(true);
         GameServer.server = true;
         ApopGenomes.install();
         ApopAnimalTracker.reset();
@@ -48,6 +50,7 @@ class ApopMotherRelinkTest implements UnitTest {
     void tearDown() {
         ApopAnimalTracker.reset();
         ApopGenomes.restore();
+        AnimalFixOptions.setAll(false);
         GameServer.server = savedServerFlag;
     }
 

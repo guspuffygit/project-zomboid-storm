@@ -1,7 +1,9 @@
 package io.pzstorm.storm.patch.fixes;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -48,6 +50,7 @@ class OnAnimalReidEventTest implements UnitTest {
     @BeforeEach
     void setUp() throws Exception {
         savedServerFlag = GameServer.server;
+        AnimalFixOptions.setAll(true);
         GameServer.server = true;
         manager = AnimalInstanceManager.getInstance();
         savedDeleted = new HashSet<>(deletedByServer());
@@ -61,6 +64,7 @@ class OnAnimalReidEventTest implements UnitTest {
             manager.getAnimals().remove(animal);
         }
         deletedByServer().retainAll(savedDeleted);
+        AnimalFixOptions.setAll(false);
         GameServer.server = savedServerFlag;
     }
 
@@ -111,6 +115,69 @@ class OnAnimalReidEventTest implements UnitTest {
         assertNotEquals(IsoAnimalMapInvariant.ID_UNASSIGNED, self.getOnlineID());
         assertSame(self, manager.get(self.getOnlineID()));
         assertEquals(List.of(), recorder.events);
+    }
+
+    @Test
+    void heldFixesOffLeavesACollisionToTheVanillaReassign() throws Exception {
+        AnimalFixOptions.setHeldFixes(false);
+        IsoAnimal occupant = registered(1, (short) 110);
+        IsoAnimal self = held(animal(2));
+        self.onlineId = 110;
+
+        assertFalse(AnimalOidContinuity.resolveCollision(self, occupant, manager));
+
+        assertSame(occupant, manager.get((short) 110));
+        assertEquals(List.of(), recorder.events);
+    }
+
+    @Test
+    void heldFixesOffNeverAdoptsTheSavedId() throws Exception {
+        AnimalFixOptions.setHeldFixes(false);
+        registered(1, (short) 310);
+        IsoAnimal self = held(registered(2, (short) 210));
+        AnimalOidContinuity.recordSaved(self, savedIdBuffer((short) 310), 247);
+
+        assertEquals((short) 310, AnimalOidContinuity.savedId(self), "custody still records");
+        assertFalse(AnimalOidContinuity.adoptSaved(self, manager));
+
+        assertSame(self, manager.get((short) 210));
+        assertEquals(List.of(), recorder.events);
+    }
+
+    @Test
+    void heldAndCustodyOffRecordNoSavedId() throws Exception {
+        AnimalFixOptions.setAll(false);
+        IsoAnimal self = held(animal(2));
+        AnimalOidContinuity.recordSaved(self, savedIdBuffer((short) 320), 247);
+
+        assertEquals(AnimalOidContinuity.NO_SAVED_ID, AnimalOidContinuity.savedId(self));
+    }
+
+    @Test
+    void heldFixesOffMovesAMapCollisionWithoutTheEventOrSyncDelete() throws Exception {
+        AnimalFixOptions.setHeldFixes(false);
+        IsoAnimal occupant = registered(1, (short) 410);
+        IsoAnimal self = onSquare(animal(2));
+        self.onlineId = 410;
+
+        IsoAnimalMapInvariant.ensureMapEntry(self);
+
+        assertSame(occupant, manager.get((short) 410));
+        assertSame(self, manager.get(self.getOnlineID()));
+        assertFalse(deletedByServer().contains((short) 410));
+        assertEquals(List.of(), recorder.events);
+    }
+
+    @Test
+    void mapCleanupDecidesWhetherAGoneAnimalIsPutBack() throws Exception {
+        IsoAnimal gone = animal(3);
+        gone.onlineId = 510;
+        IsoAnimalMapInvariant.ensureMapEntry(gone);
+        assertNull(manager.get((short) 510));
+
+        AnimalFixOptions.setMapCleanup(false);
+        IsoAnimalMapInvariant.ensureMapEntry(gone);
+        assertSame(gone, manager.get((short) 510));
     }
 
     private void assertSingleEvent(

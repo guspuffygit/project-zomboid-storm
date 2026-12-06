@@ -11,6 +11,25 @@ public final class AnimalHolderDetach {
 
     private AnimalHolderDetach() {}
 
+    /**
+     * Enter advice of {@code IsoAnimal.removeFromWorld()}. Gated on {@code Storm.AnimalHeldFixes}.
+     */
+    public static void detachOnRemove(Object animalRef) {
+        if (AnimalFixOptions.heldFixes()) {
+            detach(animalRef);
+        }
+    }
+
+    /**
+     * Exit advice of {@code IsoHutch.addAnimalInside(IsoAnimal, boolean)} when the coop took the
+     * animal. Gated on {@code Storm.AnimalCoopFixes}.
+     */
+    public static void detachOnHutchEnter(Object animalRef) {
+        if (AnimalFixOptions.coopFixes()) {
+            detach(animalRef);
+        }
+    }
+
     /** Clears the holding container from {@code animalRef}. */
     public static void detach(Object animalRef) {
         try {

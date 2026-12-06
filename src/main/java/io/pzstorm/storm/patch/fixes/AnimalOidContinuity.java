@@ -55,6 +55,9 @@ import zombie.popman.animal.AnimalSynchronizationManager;
  *
  * <p>Animal items parsed from client packets are never placed in a loading cell and never tick, so
  * their remembered ids are dropped with the weak map and can never take a slot.
+ *
+ * <p>All of it runs only while {@code Storm.AnimalHeldFixes} is on. {@link #recordSaved} also runs
+ * for {@code Storm.AnimalCellCustody}, whose load dedupe reads {@link #savedId}.
  */
 public final class AnimalOidContinuity {
 
@@ -132,7 +135,8 @@ public final class AnimalOidContinuity {
      * Records every loaded animal; only held, crated and coop animals ever adopt.
      */
     public static void recordSaved(Object animalRef, ByteBuffer input, int worldVersion) {
-        if (!GameServer.server) {
+        if (!GameServer.server
+                || !(AnimalFixOptions.heldFixes() || AnimalFixOptions.cellCustody())) {
             return;
         }
         try {
@@ -156,6 +160,14 @@ public final class AnimalOidContinuity {
     }
 
     /**
+     * Forgets every saved id. Runs whenever {@code Storm.AnimalHeldFixes} flips, so an id recorded
+     * before the flip is never adopted after the fresh one has reached clients.
+     */
+    static void forgetSaved() {
+        SAVED.clear();
+    }
+
+    /**
      * Moves {@code self} back to its saved id on its first tick. Returns {@code true} when it
      * changed the map, so the caller skips its own check for this tick.
      */
@@ -172,7 +184,7 @@ public final class AnimalOidContinuity {
     }
 
     private static boolean adopt(IsoAnimal self, AnimalInstanceManager manager, boolean placed) {
-        if (SAVED.isEmpty()) {
+        if (SAVED.isEmpty() || !AnimalFixOptions.heldFixes()) {
             return false;
         }
         Short boxed = SAVED.remove(self);
@@ -242,6 +254,9 @@ public final class AnimalOidContinuity {
      */
     static boolean resolveCollision(
             IsoAnimal self, IsoAnimal occupant, AnimalInstanceManager manager) {
+        if (!AnimalFixOptions.heldFixes()) {
+            return false;
+        }
         short id = self.getOnlineID();
         if (AnimalHeldInventory.dropIfOrphaned(occupant, manager)) {
             manager.add(self, id);
@@ -275,6 +290,9 @@ public final class AnimalOidContinuity {
      * {@code claimant} is the animal that keeps {@code oldId}.
      */
     static void notifyIdMoved(IsoAnimal animal, short oldId, short newId, IsoAnimal claimant) {
+        if (!AnimalFixOptions.heldFixes()) {
+            return;
+        }
         AnimalSynchronizationManager.getInstance().delete(oldId);
         IsoObjectIdPoolMetrics.recordAnimalCollisionMoved();
         StormEventDispatcher.dispatchEvent(
@@ -331,7 +349,7 @@ public final class AnimalOidContinuity {
      * the chunk data clients receive already carries the id they restore from it.
      */
     public static void adoptCellAnimals(Object cellRef) {
-        if (!GameServer.server) {
+        if (!GameServer.server || !AnimalFixOptions.heldFixes()) {
             return;
         }
         try {
@@ -361,7 +379,7 @@ public final class AnimalOidContinuity {
 
     /** Enter advice of {@code IsoChunk.removeFromWorld()}. Main thread. */
     public static void releaseContainedAnimals(Object chunkRef) {
-        if (!GameServer.server) {
+        if (!GameServer.server || !AnimalFixOptions.heldFixes()) {
             return;
         }
         try {

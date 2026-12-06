@@ -71,7 +71,7 @@ import zombie.vehicles.BaseVehicle;
  * skips an animal that ends its tick with nothing holding it: not in the world, not on a square,
  * and not in a trailer, a coop, a player's or container's item, or on a butcher hook. Every tick
  * source of a live animal leaves at least one of those set, so the virtualize ⇄ re-realize case
- * above still heals.
+ * above still heals. The skip runs only while {@code Storm.AnimalMapCleanup} is on.
  *
  * <p>The decision logic ({@link #decideAction}) is split out from the I/O ({@link #ensureMapEntry})
  * so it can be unit-tested without game classes on the classpath.
@@ -156,7 +156,7 @@ public final class IsoAnimalMapInvariant {
         }
         try {
             IsoAnimal self = (IsoAnimal) animalRef;
-            if (isGone(self)) {
+            if (AnimalFixOptions.mapCleanup() && isGone(self)) {
                 recordGoneSkip(self);
                 return;
             }

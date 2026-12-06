@@ -41,12 +41,14 @@ class AnimalHeldInventoryTest implements UnitTest {
     @BeforeEach
     void captureState() {
         savedServerFlag = GameServer.server;
+        AnimalFixOptions.setAll(true);
         savedPlayers = new HashMap<>(GameServer.IDToPlayerMap);
         GameServer.IDToPlayerMap.clear();
     }
 
     @AfterEach
     void restoreState() {
+        AnimalFixOptions.setAll(false);
         GameServer.server = savedServerFlag;
         GameServer.IDToPlayerMap.clear();
         GameServer.IDToPlayerMap.putAll(savedPlayers);

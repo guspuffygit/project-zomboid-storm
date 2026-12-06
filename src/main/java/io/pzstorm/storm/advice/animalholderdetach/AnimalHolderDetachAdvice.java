@@ -8,6 +8,6 @@ public class AnimalHolderDetachAdvice {
 
     @Advice.OnMethodEnter
     public static void onEnter(@Advice.This Object self) {
-        AnimalHolderDetach.detach(self);
+        AnimalHolderDetach.detachOnRemove(self);
     }
 }

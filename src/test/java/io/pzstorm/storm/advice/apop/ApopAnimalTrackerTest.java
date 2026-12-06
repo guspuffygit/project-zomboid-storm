@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.pzstorm.storm.UnitTest;
 import io.pzstorm.storm.advice.isoanimalwideid.IsoAnimalWideIdAdvice;
+import io.pzstorm.storm.patch.fixes.AnimalFixOptions;
 import io.pzstorm.storm.patch.fixes.AnimalOidContinuity;
 import io.pzstorm.storm.util.StormServerTaskQueue;
 import java.lang.reflect.Constructor;
@@ -51,6 +52,7 @@ class ApopAnimalTrackerTest implements UnitTest {
     @BeforeEach
     void setUp() {
         savedServerFlag = GameServer.server;
+        AnimalFixOptions.setAll(true);
         savedMainThread = GameServer.mainThread;
         GameServer.server = true;
         ApopGenomes.install();
@@ -64,6 +66,7 @@ class ApopAnimalTrackerTest implements UnitTest {
         AnimalInstanceManager.getInstance().getAnimals().remove(CRATE_OID);
         ApopGenomes.restore();
         GameServer.mainThread = savedMainThread;
+        AnimalFixOptions.setAll(false);
         GameServer.server = savedServerFlag;
     }
 
@@ -96,6 +99,21 @@ class ApopAnimalTrackerTest implements UnitTest {
 
         assertEquals(List.of(kept), animalsIn(a));
         assertTrue(animalsIn(b).isEmpty());
+    }
+
+    @Test
+    void custodyOffKeepsBothCopiesAtLoad() throws Exception {
+        AnimalFixOptions.setCellCustody(false);
+        AnimalCell a = cell(10, 10);
+        IsoAnimal kept = pen(a, hen(7, 20));
+        ApopAnimalTracker.loaded(a, 10, 10, chunks(a));
+
+        AnimalCell b = cell(11, 10);
+        IsoAnimal twin = pen(b, hen(7, 10));
+        assertFalse(ApopAnimalTracker.loaded(b, 11, 10, chunks(b)));
+
+        assertEquals(List.of(kept), animalsIn(a));
+        assertEquals(List.of(twin), animalsIn(b));
     }
 
     @Test

@@ -95,3 +95,18 @@ option Storm.MaxWarmCells
 
 option Storm.ImportantAreasMaximum
 {type = integer, min = 100, max = 2048, default = 100, page = Storm, translation = Storm_ImportantAreasMaximum,}
+
+option Storm.AnimalCellCustody
+{type = boolean, default = false, page = Storm, translation = Storm_AnimalCellCustody,}
+
+option Storm.AnimalHeldFixes
+{type = boolean, default = false, page = Storm, translation = Storm_AnimalHeldFixes,}
+
+option Storm.AnimalCoopFixes
+{type = boolean, default = false, page = Storm, translation = Storm_AnimalCoopFixes,}
+
+option Storm.AnimalMapCleanup
+{type = boolean, default = false, page = Storm, translation = Storm_AnimalMapCleanup,}
+
+option Storm.AnimalSyncFairness
+{type = boolean, default = false, page = Storm, translation = Storm_AnimalSyncFairness,}

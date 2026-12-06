@@ -34,7 +34,7 @@ public final class AnimalTrailerGrowRelease {
 
     /** Exit advice of {@code AnimalData.grow(String)}. Main thread. */
     public static void releaseReplacedParent(Object parentRef) {
-        if (!GameServer.server || parentRef == null) {
+        if (!GameServer.server || parentRef == null || !AnimalFixOptions.mapCleanup()) {
             return;
         }
         try {

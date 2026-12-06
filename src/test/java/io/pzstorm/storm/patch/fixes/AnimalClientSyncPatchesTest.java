@@ -60,10 +60,12 @@ class AnimalClientSyncPatchesTest implements UnitTest {
     @BeforeEach
     void captureState() {
         savedServerFlag = GameServer.server;
+        AnimalFixOptions.setAll(true);
     }
 
     @AfterEach
     void restoreState() {
+        AnimalFixOptions.setAll(false);
         GameServer.server = savedServerFlag;
     }
 

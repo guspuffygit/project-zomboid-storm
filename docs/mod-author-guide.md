@@ -124,7 +124,9 @@ Storm moves a registered animal to a fresh onlineID to settle an id conflict.
 `getClaimant()` is the animal that keeps the old id. The reasons are the
 constants `ADOPT_EVICT`, `COLLISION_EVICT` and `MAP_COLLISION` on the event class.
 Clients drop the old id and request the animal again under the new one, so a
-handler that keys state by onlineID should move it on this event.
+handler that keys state by onlineID should move it on this event. The event
+fires only while the `Storm.AnimalHeldFixes` sandbox option is on, and that
+option is off by default.
 
 ## Typed packet events
 

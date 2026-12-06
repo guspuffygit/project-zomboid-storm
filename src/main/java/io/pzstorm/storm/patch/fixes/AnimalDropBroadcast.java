@@ -15,7 +15,9 @@ public final class AnimalDropBroadcast {
 
     /** Returns {@code true} when a put-down of {@code item} must send {@code DropAnimal}. */
     public static boolean shouldForce(Object item) {
-        if (!GameServer.server || !(item instanceof AnimalInventoryItem)) {
+        if (!GameServer.server
+                || !(item instanceof AnimalInventoryItem)
+                || !AnimalFixOptions.heldFixes()) {
             return false;
         }
         try {
