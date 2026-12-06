@@ -30,8 +30,17 @@ public final class AnimalSyncMetrics {
                     .name("storm_animal_sync_update_overflow_total")
                     .help(
                             "Animal updates due for a client but past the 150-per-packet cap in a"
-                                    + " frame. They carry into that client's next frame, whose scan starts"
-                                    + " at the first of them.")
+                                    + " frame. They stay owed, and that client's next frames scan on from"
+                                    + " the last update sent until each one is sent.")
+                    .register(StormPrometheus.registry());
+
+    private static final Histogram UPDATE_WAIT =
+            Histogram.builder()
+                    .name("storm_animal_sync_update_wait_seconds")
+                    .help(
+                            "Time from an animal update first missing the 150-per-packet cap to"
+                                    + " the frame that sent it to the client.")
+                    .nativeOnly()
                     .register(StormPrometheus.registry());
 
     private static final CounterDataPoint RECEIVED = REQUESTS.labelValues("received");
@@ -59,5 +68,9 @@ public final class AnimalSyncMetrics {
 
     public static void recordUpdateOverflow(int count) {
         UPDATE_OVERFLOW.inc(count);
+    }
+
+    public static void recordUpdateWait(long millis) {
+        UPDATE_WAIT.observe(millis / 1e3);
     }
 }

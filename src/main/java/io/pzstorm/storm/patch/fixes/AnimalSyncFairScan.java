@@ -3,80 +3,140 @@ package io.pzstorm.storm.patch.fixes;
 import io.pzstorm.storm.metrics.AnimalSyncMetrics;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
+import zombie.core.raknet.UdpConnection;
+import zombie.network.PacketTypes;
+import zombie.network.packets.character.AnimalUpdatePacket;
 
 /**
- * Keeps animal updates that miss the 150-per-packet cap for the client's next frame, and rotates
- * where each frame's scan starts, so no block of animals loses the cap every frame.
+ * Makes sure an animal update that misses the 150-per-packet cap is sent in a following frame, and
+ * rotates where each frame's scan starts, so no block of animals loses the cap every frame.
  *
  * <p>Vanilla {@code AnimalSynchronizationManager.sendUpdateToClient} walks the frame's animals in
- * {@code HashSet} order and sends at most 150 due updates to each client. The rest go to the
- * packet's pending set with their timers unreset. In 42.22.2 vanilla then calls itself with that
- * same set, which clears it at the top of the call, so the overflow is dropped. An animal that
- * ticks in the world is offered again next frame, but at the same place in the walk, so a block
- * late in hash order loses every frame. An animal offered only now and then, like a coop hen every
- * 3.5 s, is gone until its next offer, and loses again.
+ * {@code HashSet} order and sends at most 150 due updates to each client. An animal is due when its
+ * extra-update flag is set or its {@code UpdateLimit.Check()} passes, and {@code Check()} moves the
+ * timer on even for an animal that then loses the cap. The losers go to the packet's pending set.
+ * In 42.22.2 vanilla then calls itself with that same set, which clears it at the top of the call,
+ * so the overflow is dropped, and the losers' timers say they are not due for another 800-1000 ms.
  *
- * <p>{@link #enter} runs before every call. On the overflow call it copies the overflow into the
- * client's carry set and moves the client's cursor to the first animal that lost. {@link #exit}
- * keeps the carry only when vanilla emptied the set, so a game version that serves the overflow
- * itself (42.23 passes a copy) gets no duplicates. On the client's next outer call, {@link #enter}
- * hands vanilla the frame's animals plus the carry, in ascending oid order from the cursor,
- * wrapping. A client with no overflow last frame keeps vanilla order and pays nothing. While the
- * client stays over the cap, every due animal gets its update within {@code 1 + ceil(due / 150)}
- * frames. Server main thread only, like the vanilla fields.
+ * <p>On the overflow call, {@link #enter} sets the extra-update flag of every loser, which vanilla
+ * keeps until the animal is sent, copies the losers into the client's carry set, and moves the
+ * client's cursor past the last animal sent this frame. On the client's next outer call it hands
+ * vanilla the frame's animals plus the carry, in ascending oid order from the cursor, wrapping. The
+ * cursor sweeps the oid space and stays put through frames without overflow, so every owed animal
+ * is sent within one sweep. A client without overflow last frame keeps vanilla order and pays
+ * nothing. Server main thread only, like the vanilla fields.
  */
 public final class AnimalSyncFairScan {
 
     static final int MAX_PER_PACKET = 150;
 
-    private static final Map<Object, Short> CURSORS = new WeakHashMap<>();
-    private static final Map<Object, HashSet<Short>> CARRY = new WeakHashMap<>();
+    private static final Map<Object, ClientState> STATES = new WeakHashMap<>();
     private static final LinkedHashSet<Short> ROTATED = new LinkedHashSet<>();
     private static short[] sorted = new short[256];
     private static Object activeConnection;
-    private static Short activeCursor;
+    private static ClientState activeState;
+    private static boolean activeRotated;
+    private static boolean overflowSeen;
 
     private AnimalSyncFairScan() {}
 
+    static final class ClientState {
+        Short cursor;
+        final HashSet<Short> carry = new HashSet<>();
+        final HashMap<Short, Long> owedSince = new HashMap<>();
+    }
+
     /**
      * Enter advice of {@code sendUpdateToClient}. Returns the list vanilla should walk: the rotated
-     * list on an outer call for a client with a cursor, the argument itself otherwise.
+     * list on an outer call for a client that overflowed last frame, the argument itself otherwise.
      */
-    public static Object enter(Object receivedToSend, Object connection, Object toSendList) {
+    public static Object enter(
+            Object receivedToSend,
+            Object extraUpdate,
+            Object connection,
+            boolean isReliable,
+            Object toSendList) {
+        AnimalUpdatePacket packet =
+                isOverflowCall(receivedToSend, connection, toSendList)
+                        ? packet(connection, isReliable)
+                        : null;
+        return enter(
+                receivedToSend,
+                extraUpdate,
+                connection,
+                toSendList,
+                packet == null ? null : packet.getPending(),
+                packet == null ? null : packet.getUpdated(),
+                System.currentTimeMillis());
+    }
+
+    /** Exit advice of {@code sendUpdateToClient}. */
+    public static void exit(
+            Object receivedToSend,
+            Object extraUpdate,
+            Object connection,
+            boolean isReliable,
+            Object toSendList) {
+        AnimalUpdatePacket packet =
+                isCalmOuterExit(receivedToSend, connection, toSendList)
+                        ? packet(connection, isReliable)
+                        : null;
+        exit(
+                receivedToSend,
+                extraUpdate,
+                connection,
+                toSendList,
+                packet == null ? null : packet.getUpdated(),
+                System.currentTimeMillis());
+    }
+
+    static Object enter(
+            Object receivedToSend,
+            Object extraUpdate,
+            Object connection,
+            Object toSendList,
+            Object packetPending,
+            Object packetUpdated,
+            long now) {
         if (connection == null || !(toSendList instanceof Collection<?> list)) {
             return toSendList;
         }
         try {
             if (toSendList == receivedToSend) {
-                Short cursor = CURSORS.remove(connection);
-                HashSet<Short> carry = CARRY.get(connection);
+                ClientState state = STATES.get(connection);
                 activeConnection = connection;
-                activeCursor = cursor;
-                if (cursor == null) {
-                    if (carry != null) {
-                        carry.clear();
-                    }
+                activeState = state;
+                overflowSeen = false;
+                activeRotated = state != null && !state.carry.isEmpty() && state.cursor != null;
+                if (!activeRotated) {
                     return toSendList;
                 }
-                rotate(cast(list), carry, cursor, ROTATED);
-                if (carry != null) {
-                    carry.clear();
-                }
+                rotate(cast(list), state.carry, state.cursor, ROTATED);
+                state.carry.clear();
                 return ROTATED;
             }
-            if (connection == activeConnection && !list.isEmpty()) {
+            if (isOverflowCall(receivedToSend, connection, toSendList)) {
+                overflowSeen = true;
                 Collection<Short> overflow = cast(list);
-                CURSORS.put(connection, nextCursor(overflow, activeCursor));
-                HashSet<Short> carry = CARRY.computeIfAbsent(connection, k -> new HashSet<>());
-                if (carry.isEmpty()) {
-                    AnimalSyncMetrics.recordUpdateOverflow(overflow.size());
+                AnimalSyncMetrics.recordUpdateOverflow(overflow.size());
+                if (toSendList != packetPending
+                        || !(packetUpdated instanceof Collection<?> served)) {
+                    return toSendList;
                 }
-                carry.clear();
-                carry.addAll(overflow);
+                ClientState state = STATES.computeIfAbsent(connection, k -> new ClientState());
+                activeState = state;
+                state.cursor = nextCursor(cast(served), overflow, state.cursor, activeRotated);
+                settleOwed(state, cast(served), overflow, extraUpdate, connection, now);
+                state.carry.clear();
+                state.carry.addAll(overflow);
+                flags(extraUpdate, connection).addAll(overflow);
             }
         } catch (Throwable t) {
             AnimalOidContinuity.logThrottled(
@@ -86,21 +146,106 @@ public final class AnimalSyncFairScan {
     }
 
     /**
-     * Exit advice of {@code sendUpdateToClient}. Drops the carry when vanilla left the overflow
-     * call's list intact, because that call served the overflow itself.
+     * On a frame without overflow, every owed animal still in range was sent, so this times them
+     * and clears the flags of the rest.
      */
-    public static void exit(Object receivedToSend, Object connection, Object toSendList) {
-        if (connection == null
-                || connection != activeConnection
-                || toSendList == receivedToSend
-                || toSendList == ROTATED
-                || !(toSendList instanceof Collection<?> list)
-                || list.isEmpty()) {
+    static void exit(
+            Object receivedToSend,
+            Object extraUpdate,
+            Object connection,
+            Object toSendList,
+            Object packetUpdated,
+            long now) {
+        if (!isCalmOuterExit(receivedToSend, connection, toSendList)) {
             return;
         }
-        HashSet<Short> carry = CARRY.get(connection);
-        if (carry != null) {
-            carry.clear();
+        try {
+            ClientState state = activeState;
+            settleOwed(
+                    state,
+                    packetUpdated instanceof Collection<?> served ? cast(served) : List.of(),
+                    List.of(),
+                    extraUpdate,
+                    connection,
+                    now);
+        } catch (Throwable t) {
+            AnimalOidContinuity.logThrottled(
+                    "sync-fair-scan-exit", "AnimalSyncFairScan: timing owed updates failed", t);
+        }
+    }
+
+    private static boolean isOverflowCall(
+            Object receivedToSend, Object connection, Object toSendList) {
+        return connection != null
+                && connection == activeConnection
+                && !overflowSeen
+                && toSendList != receivedToSend
+                && toSendList != ROTATED
+                && toSendList instanceof Collection<?> list
+                && !list.isEmpty();
+    }
+
+    private static boolean isCalmOuterExit(
+            Object receivedToSend, Object connection, Object toSendList) {
+        return connection != null
+                && connection == activeConnection
+                && !overflowSeen
+                && (toSendList == receivedToSend || toSendList == ROTATED)
+                && activeState != null
+                && !activeState.owedSince.isEmpty();
+    }
+
+    private static AnimalUpdatePacket packet(Object connection, boolean isReliable) {
+        try {
+            return (AnimalUpdatePacket)
+                    ((UdpConnection) connection)
+                            .getPacket(
+                                    isReliable
+                                            ? PacketTypes.PacketType.AnimalUpdateReliable
+                                            : PacketTypes.PacketType.AnimalUpdateUnreliable);
+        } catch (Throwable t) {
+            AnimalOidContinuity.logThrottled(
+                    "sync-fair-scan-packet", "AnimalSyncFairScan: reading the packet failed", t);
+            return null;
+        }
+    }
+
+    private static HashSet<Short> flags(Object extraUpdate, Object connection) {
+        Map<Object, HashSet<Short>> byConnection = cast(extraUpdate);
+        return byConnection.computeIfAbsent(connection, k -> new HashSet<>());
+    }
+
+    /**
+     * Times the owed updates sent this frame, starts the clock on new losers, and forgets owed
+     * animals that were neither sent nor lost again, because they left the client's range.
+     */
+    private static void settleOwed(
+            ClientState state,
+            Collection<Short> served,
+            Collection<Short> overflow,
+            Object extraUpdate,
+            Object connection,
+            long now) {
+        for (Short id : served) {
+            Long since = state.owedSince.remove(id);
+            if (since != null) {
+                AnimalSyncMetrics.recordUpdateWait(now - since);
+            }
+        }
+        Iterator<Short> it = state.owedSince.keySet().iterator();
+        HashSet<Short> flags = null;
+        while (it.hasNext()) {
+            Short id = it.next();
+            if (!overflow.contains(id)) {
+                it.remove();
+                if (flags == null) {
+                    flags = flags(extraUpdate, connection);
+                }
+                flags.remove(id);
+            }
+        }
+        for (Short id : overflow) {
+            state.owedSince.putIfAbsent(id, now);
         }
     }
 
@@ -138,21 +283,30 @@ public final class AnimalSyncFairScan {
     }
 
     /**
-     * Returns the first id that lost the cap, walking up from {@code cursor} and wrapping: the
-     * smallest overflow id at or above it, or the smallest overall.
+     * Returns where the next frame's scan starts. After a rotated walk that is just past the last
+     * animal sent, so the next frame picks up where this one stopped; with nothing sent the cursor
+     * stays. After a walk in vanilla order the sent animals say nothing about oid order, so an
+     * existing cursor stays and a new one starts at the lowest loser.
      */
-    static Short nextCursor(Collection<Short> overflow, Short cursor) {
-        Short atOrAbove = null;
+    static Short nextCursor(
+            Collection<Short> served, Collection<Short> overflow, Short cursor, boolean rotated) {
+        if (rotated && cursor != null) {
+            int furthest = -1;
+            for (Short id : served) {
+                furthest = Math.max(furthest, (id - cursor) & 0xFFFF);
+            }
+            return furthest < 0 ? cursor : (short) (cursor + furthest + 1);
+        }
+        if (cursor != null) {
+            return cursor;
+        }
         Short lowest = null;
         for (Short id : overflow) {
             if (lowest == null || id < lowest) {
                 lowest = id;
             }
-            if (cursor != null && id >= cursor && (atOrAbove == null || id < atOrAbove)) {
-                atOrAbove = id;
-            }
         }
-        return atOrAbove != null ? atOrAbove : lowest;
+        return lowest;
     }
 
     @SuppressWarnings("unchecked")
