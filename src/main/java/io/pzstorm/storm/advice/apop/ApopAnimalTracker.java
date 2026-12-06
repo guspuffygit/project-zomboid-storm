@@ -4,10 +4,13 @@ import static io.pzstorm.storm.logging.StormLogger.LOGGER;
 
 import io.pzstorm.storm.advice.apop.ApopCustody.Spot;
 import io.pzstorm.storm.advice.apop.ApopLoadDedupe.Action;
+import io.pzstorm.storm.advice.apop.ApopMotherRelink.Candidate;
+import io.pzstorm.storm.advice.apop.ApopMotherRelink.Outcome;
 import io.pzstorm.storm.advice.isoanimalwideid.IsoAnimalWideIdAdvice;
 import io.pzstorm.storm.hotreload.MainThreadQueue;
 import io.pzstorm.storm.metrics.AnimalSpawnMetrics;
 import io.pzstorm.storm.patch.fixes.AnimalOidContinuity;
+import io.pzstorm.storm.util.StormServerTaskQueue;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -15,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -25,6 +29,7 @@ import zombie.characters.animals.AnimalChunk;
 import zombie.characters.animals.AnimalGene;
 import zombie.characters.animals.IsoAnimal;
 import zombie.characters.animals.VirtualAnimal;
+import zombie.network.GameServer;
 import zombie.popman.animal.AnimalInstanceManager;
 
 /**
@@ -36,6 +41,12 @@ import zombie.popman.animal.AnimalInstanceManager;
  * group alike, against the animals already loaded this session and the live animal map. A copy of
  * the same animal keeps the one with more hours survived; a different animal with the same animalId
  * gets a fresh id. Herd members have their own animalIds and genomes, so a herd is never merged.
+ *
+ * <p>A re-id leaves babies that still carry the old id, in any loaded cell or live, and vanilla's
+ * in-file link ties every such baby in the file to the re-id'd animal. {@link ApopMotherRelink}
+ * moves each baby to the holder its genome names, or back onto the old id when the genome names
+ * none and the link is untrusted. {@link ApopReidLedger} keeps the re-ids for cells that load later
+ * in the session.
  */
 public final class ApopAnimalTracker {
 
@@ -46,6 +57,14 @@ public final class ApopAnimalTracker {
 
     /** Where a virtual copy sits; {@code cell} is null for the cell being loaded. */
     private record Located(Object cell, AnimalChunk chunk, VirtualAnimal group) {}
+
+    /**
+     * One re-id in this load: {@code incoming} took {@code newId}, {@code existing} kept the old.
+     */
+    private record Reid(
+            int oldId, IsoAnimal incoming, int newId, IsoAnimal existing, Located located) {}
+
+    private static final Object LIVE = new Object();
 
     private static final ApopCustody<IsoAnimal> CUSTODY = new ApopCustody<>();
     private static final Map<Long, Object> CELLS = new ConcurrentHashMap<>();
@@ -192,6 +211,13 @@ public final class ApopAnimalTracker {
                     }
                 }
             }
+            if (!load.reids.isEmpty() || ApopReidLedger.isActive()) {
+                try {
+                    load.relink();
+                } catch (Throwable t) {
+                    warnOnce("relink", "Apop mother relink failed after a cell load", t);
+                }
+            }
             for (AnimalChunk chunk : load.emptied) {
                 releaseIfEmpty(cell, chunk);
             }
@@ -211,6 +237,7 @@ public final class ApopAnimalTracker {
         final Object[] chunks;
         final Map<IsoAnimal, Spot> found = new IdentityHashMap<>();
         final Set<AnimalChunk> emptied = Collections.newSetFromMap(new IdentityHashMap<>());
+        final List<Reid> reids = new ArrayList<>();
         Map<Integer, IsoAnimal> live;
         boolean dirty;
 
@@ -277,6 +304,8 @@ public final class ApopAnimalTracker {
                     int fresh = IsoAnimalWideIdAdvice.allocate();
                     incoming.setAnimalID(fresh);
                     index(fresh, incoming, incomingOid);
+                    reids.add(new Reid(id, incoming, fresh, existing, located));
+                    ApopReidLedger.record(id, incoming, fresh, existing);
                     dirty = true;
                     AnimalSpawnMetrics.recordLoadDedupe("reid");
                     LOGGER.info(
@@ -327,6 +356,173 @@ public final class ApopAnimalTracker {
                             existing.getHoursSurvived());
                     return true;
                 }
+            }
+        }
+
+        /** Relinks the babies of this load's re-ids, then checks this file against the ledger. */
+        void relink() {
+            long start = System.nanoTime();
+            int[] counts = new int[5];
+            Set<IsoAnimal> done = Collections.newSetFromMap(new IdentityHashMap<>());
+            if (!reids.isEmpty()) {
+                Relink pass = new Relink(counts, done);
+                for (IsoAnimal animal : new ArrayList<>(found.keySet())) {
+                    pass.consider(animal, null);
+                }
+                for (Object other : CELLS.values()) {
+                    if (other != cell) {
+                        forEachGroup(
+                                chunksOf(other),
+                                group -> {
+                                    for (IsoAnimal animal : animals(group)) {
+                                        pass.consider(animal, other);
+                                    }
+                                });
+                    }
+                }
+                for (IsoAnimal animal : AnimalInstanceManager.getInstance().getAnimals()) {
+                    pass.consider(animal, LIVE);
+                }
+            }
+            if (ApopReidLedger.isActive()) {
+                ledgerPass(counts, done);
+            }
+            if (!reids.isEmpty()) {
+                LOGGER.info(
+                        "Animal cell {},{}: relinked {} baby(ies) of {} re-id'd animal(s); {} kept,"
+                                + " {} ambiguous, {} deferred, {} from earlier re-ids, {} ms",
+                        x,
+                        y,
+                        counts[0],
+                        reids.size(),
+                        counts[1],
+                        counts[2],
+                        counts[3],
+                        counts[4],
+                        (System.nanoTime() - start) / 1_000_000L);
+            }
+        }
+
+        /** Babies in this file whose saved mother id was re-id'd earlier this session. */
+        private void ledgerPass(int[] counts, Set<IsoAnimal> done) {
+            for (IsoAnimal baby : new ArrayList<>(found.keySet())) {
+                int oldId = baby.attachBackToMother;
+                if (oldId <= 0 || baby.isDead() || done.contains(baby)) {
+                    continue;
+                }
+                List<ApopReidLedger.Entry> entries = ApopReidLedger.get(oldId);
+                if (entries.isEmpty()) {
+                    continue;
+                }
+                IsoAnimal mother = baby.mother;
+                if (mother != null
+                        && !(mother.getAnimalID() == oldId && found.containsKey(mother))) {
+                    continue;
+                }
+                done.add(baby);
+                Candidate winner =
+                        ApopMotherRelink.decide(
+                                ApopMotherRelink.babyAlleles(baby),
+                                baby.getAnimalType(),
+                                ApopMotherRelink.candidates(entries));
+                if (winner == null) {
+                    tally(counts, 2, "reid_relink_ambiguous");
+                } else if (ApopMotherRelink.link(baby, winner) == Outcome.RELINKED) {
+                    dirty = true;
+                    tally(counts, 4, "reid_relink_late");
+                } else {
+                    tally(counts, 1, "reid_relink_kept");
+                }
+            }
+        }
+
+        /** One batched walk over every loaded and live animal for this load's re-ids. */
+        private final class Relink {
+            final int[] counts;
+            final Set<IsoAnimal> done;
+            final Map<Integer, List<Candidate>> byOldId = new HashMap<>();
+            final Map<IsoAnimal, Integer> holders = new IdentityHashMap<>();
+            final Set<IsoAnimal> untrustedLinks =
+                    Collections.newSetFromMap(new IdentityHashMap<>());
+
+            Relink(int[] counts, Set<IsoAnimal> done) {
+                this.counts = counts;
+                this.done = done;
+                Map<Integer, Map<Integer, Candidate>> merged = new HashMap<>();
+                for (Reid reid : reids) {
+                    Map<Integer, Candidate> byId =
+                            merged.computeIfAbsent(reid.oldId(), id -> new LinkedHashMap<>());
+                    for (Candidate known :
+                            ApopMotherRelink.candidates(ApopReidLedger.get(reid.oldId()))) {
+                        byId.putIfAbsent(known.id(), known);
+                    }
+                    byId.putIfAbsent(reid.newId(), Candidate.of(reid.incoming(), reid.newId()));
+                    byId.putIfAbsent(reid.oldId(), Candidate.of(reid.existing(), reid.oldId()));
+                    holders.put(reid.incoming(), reid.oldId());
+                    holders.put(reid.existing(), reid.oldId());
+                    if (reid.located() != null && reid.located().cell() == null) {
+                        untrustedLinks.add(reid.incoming());
+                    }
+                }
+                for (Map.Entry<Integer, Map<Integer, Candidate>> entry : merged.entrySet()) {
+                    byOldId.put(entry.getKey(), new ArrayList<>(entry.getValue().values()));
+                }
+            }
+
+            /** {@code where} is null for this file, {@link #LIVE}, or the other cell. */
+            void consider(IsoAnimal baby, Object where) {
+                if (baby == null || baby.isDead()) {
+                    return;
+                }
+                if (where == LIVE
+                        && baby.getSquare() == null
+                        && baby.getVehicle() == null
+                        && baby.itemId == 0) {
+                    return;
+                }
+                Integer oldId = oldIdOf(baby);
+                if (oldId == null || !done.add(baby)) {
+                    return;
+                }
+                Candidate winner =
+                        ApopMotherRelink.decide(
+                                ApopMotherRelink.babyAlleles(baby),
+                                baby.getAnimalType(),
+                                byOldId.get(oldId));
+                if (winner == null) {
+                    tally(counts, 2, "reid_relink_ambiguous");
+                    IsoAnimal mother = baby.mother;
+                    if (where == null && mother != null && untrustedLinks.contains(mother)) {
+                        ApopMotherRelink.unlink(baby, mother, oldId);
+                        dirty = true;
+                    }
+                    return;
+                }
+                if (where == LIVE && Thread.currentThread() != GameServer.mainThread) {
+                    defer(baby, winner);
+                    tally(counts, 3, "reid_relink_deferred");
+                    return;
+                }
+                if (ApopMotherRelink.link(baby, winner) == Outcome.RELINKED) {
+                    if (where == null) {
+                        dirty = true;
+                    } else if (where != LIVE) {
+                        markDirty(where);
+                    }
+                    tally(counts, 0, "reid_relinked");
+                } else {
+                    tally(counts, 1, "reid_relink_kept");
+                }
+            }
+
+            private Integer oldIdOf(IsoAnimal baby) {
+                if (byOldId.containsKey(baby.attachBackToMother)) {
+                    return baby.attachBackToMother;
+                }
+                if (byOldId.containsKey(baby.motherId)) {
+                    return baby.motherId;
+                }
+                return baby.mother == null ? null : holders.get(baby.mother);
             }
         }
 
@@ -487,6 +683,32 @@ public final class ApopAnimalTracker {
         }
     }
 
+    private static void tally(int[] counts, int slot, String label) {
+        counts[slot]++;
+        AnimalSpawnMetrics.recordLoadDedupe(label);
+    }
+
+    /** Applies a live baby's relink on the main thread, unless its links changed meanwhile. */
+    private static void defer(IsoAnimal baby, Candidate winner) {
+        IsoAnimal mother = baby.mother;
+        int attach = baby.attachBackToMother;
+        int motherId = baby.motherId;
+        StormServerTaskQueue.submit(
+                () -> {
+                    try {
+                        if (baby.mother == mother
+                                && baby.attachBackToMother == attach
+                                && baby.motherId == motherId
+                                && ApopMotherRelink.link(baby, winner) == Outcome.RELINKED) {
+                            AnimalSpawnMetrics.recordLoadDedupe("reid_relinked");
+                        }
+                    } catch (Throwable t) {
+                        warnOnce("relink-live", "Apop mother relink failed for a live baby", t);
+                    }
+                    return null;
+                });
+    }
+
     private static Object[] chunksOf(Object cell) {
         try {
             return (Object[]) CELL_CHUNKS.get(cell);
@@ -536,6 +758,8 @@ public final class ApopAnimalTracker {
 
     /** Forgets every cell and animal (tests). */
     static void reset() {
+        ApopReidLedger.reset();
+        ApopMotherRelink.reset();
         CUSTODY.clear();
         CELLS.clear();
         synchronized (INDEX) {

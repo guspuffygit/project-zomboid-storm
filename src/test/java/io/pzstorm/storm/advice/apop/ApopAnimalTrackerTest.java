@@ -3,18 +3,21 @@ package io.pzstorm.storm.advice.apop;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.pzstorm.storm.UnitTest;
 import io.pzstorm.storm.advice.isoanimalwideid.IsoAnimalWideIdAdvice;
 import io.pzstorm.storm.patch.fixes.AnimalOidContinuity;
+import io.pzstorm.storm.util.StormServerTaskQueue;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Random;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,6 +31,7 @@ import zombie.characters.animals.IsoAnimal;
 import zombie.characters.animals.VirtualAnimal;
 import zombie.core.random.RandStandard;
 import zombie.network.GameServer;
+import zombie.popman.animal.AnimalInstanceManager;
 
 /** Drives the tracker against real animal cell, chunk and group objects. */
 class ApopAnimalTrackerTest implements UnitTest {
@@ -39,18 +43,27 @@ class ApopAnimalTrackerTest implements UnitTest {
         RandStandard.INSTANCE.init();
     }
 
+    private static final short CRATE_OID = 31_001;
+
     private boolean savedServerFlag;
+    private Thread savedMainThread;
 
     @BeforeEach
     void setUp() {
         savedServerFlag = GameServer.server;
+        savedMainThread = GameServer.mainThread;
         GameServer.server = true;
+        ApopGenomes.install();
         ApopAnimalTracker.reset();
     }
 
     @AfterEach
     void tearDown() {
         ApopAnimalTracker.reset();
+        StormServerTaskQueue.reset();
+        AnimalInstanceManager.getInstance().getAnimals().remove(CRATE_OID);
+        ApopGenomes.restore();
+        GameServer.mainThread = savedMainThread;
         GameServer.server = savedServerFlag;
     }
 
@@ -221,6 +234,207 @@ class ApopAnimalTrackerTest implements UnitTest {
         assertEquals(6409, first.getAnimalID());
         assertFalse(IsoAnimalWideIdAdvice.isVanillaRange(stranger.getAnimalID()));
         assertEquals(List.of(stranger), animalsIn(b));
+    }
+
+    @Test
+    void sameFileReidSendsEachKitToItsOwnMother() throws Exception {
+        Random random = new Random(21);
+        AnimalCell b = cell(42, 38);
+        IsoAnimal kept = pen(b, doe(7, ApopGenomes.founder(random), (short) 301));
+        IsoAnimal incoming = pen(b, doe(7, ApopGenomes.founder(random), (short) 302));
+        IsoAnimal keptKit = pen(b, kit(50, kept));
+        IsoAnimal incomingKit = pen(b, kit(51, incoming));
+        keptKit.setMother(incoming);
+        incomingKit.setMother(incoming);
+
+        assertTrue(ApopAnimalTracker.loaded(b, 42, 38, chunks(b)));
+
+        int fresh = incoming.getAnimalID();
+        assertNotEquals(7, fresh);
+        assertSame(incoming, incomingKit.getMother());
+        assertEquals(fresh, incomingKit.attachBackToMother);
+        assertEquals(fresh, incomingKit.motherId);
+        assertSame(kept, keptKit.getMother());
+        assertEquals(7, keptKit.attachBackToMother);
+        assertEquals(7, keptKit.motherId);
+        assertEquals(List.of(incomingKit), incoming.getBabies());
+        assertEquals(List.of(keptKit), kept.getBabies());
+    }
+
+    @Test
+    void sameFileKitOfAThirdHolderGoesBackOnTheOldId() throws Exception {
+        Random random = new Random(22);
+        AnimalCell b = cell(42, 38);
+        pen(b, doe(7, ApopGenomes.founder(random), (short) 301));
+        IsoAnimal incoming = pen(b, doe(7, ApopGenomes.founder(random), (short) 302));
+        IsoAnimal third = doe(7, ApopGenomes.founder(random), (short) 303);
+        IsoAnimal orphan = pen(b, kit(50, third));
+        orphan.setMother(incoming);
+
+        assertTrue(ApopAnimalTracker.loaded(b, 42, 38, chunks(b)));
+
+        assertNull(orphan.getMother());
+        assertEquals(7, orphan.attachBackToMother);
+        assertTrue(incoming.getBabies().isEmpty());
+    }
+
+    @Test
+    void reidRelinksAKitInAnotherLoadedCell() throws Exception {
+        Random random = new Random(23);
+        IsoAnimal kept = doe(7, ApopGenomes.founder(random), (short) 301);
+        IsoAnimal incoming = doe(7, ApopGenomes.founder(random), (short) 302);
+        AnimalCell c = cell(40, 38);
+        IsoAnimal incomingKit = pen(c, kit(50, incoming));
+        IsoAnimal keptKit = pen(c, kit(51, kept));
+        assertFalse(ApopAnimalTracker.loaded(c, 40, 38, chunks(c)));
+        AnimalCell a = cell(43, 38);
+        pen(a, kept);
+        assertFalse(ApopAnimalTracker.loaded(a, 43, 38, chunks(a)));
+
+        AnimalCell b = cell(42, 38);
+        pen(b, incoming);
+        assertTrue(ApopAnimalTracker.loaded(b, 42, 38, chunks(b)));
+
+        int fresh = incoming.getAnimalID();
+        assertSame(incoming, incomingKit.getMother());
+        assertEquals(fresh, incomingKit.attachBackToMother);
+        assertEquals(fresh, incomingKit.motherId);
+        assertEquals(7, keptKit.attachBackToMother);
+        assertTrue(dataChanged(c));
+        assertFalse(dataChanged(a));
+    }
+
+    @Test
+    void cellLoadedAfterTheReidChecksTheLedger() throws Exception {
+        Random random = new Random(24);
+        AnimalCell a = cell(43, 38);
+        IsoAnimal kept = pen(a, doe(7, ApopGenomes.founder(random), (short) 301));
+        ApopAnimalTracker.loaded(a, 43, 38, chunks(a));
+        AnimalCell b = cell(42, 38);
+        IsoAnimal incoming = pen(b, doe(7, ApopGenomes.founder(random), (short) 302));
+        ApopAnimalTracker.loaded(b, 42, 38, chunks(b));
+
+        AnimalCell c = cell(40, 38);
+        IsoAnimal incomingKit = pen(c, kit(50, incoming));
+        IsoAnimal keptKit = pen(c, kit(51, kept));
+        assertTrue(ApopAnimalTracker.loaded(c, 40, 38, chunks(c)));
+
+        assertEquals(incoming.getAnimalID(), incomingKit.attachBackToMother);
+        assertSame(incoming, incomingKit.getMother());
+        assertEquals(7, keptKit.attachBackToMother);
+    }
+
+    @Test
+    void crateKitInTheAnimalMapRelinksOnTheMainThread() throws Exception {
+        GameServer.mainThread = Thread.currentThread();
+        IsoAnimal crated = reidWithCratedKit(1);
+
+        assertEquals(crated.getMother().getAnimalID(), crated.attachBackToMother);
+        assertNotEquals(7, crated.attachBackToMother);
+    }
+
+    @Test
+    void crateKitOffTheMainThreadWaitsForTheQueue() throws Exception {
+        GameServer.mainThread = new Thread(() -> {});
+        IsoAnimal crated = reidWithCratedKit(1);
+        assertEquals(7, crated.attachBackToMother);
+
+        StormServerTaskQueue.drain();
+
+        assertNotEquals(7, crated.attachBackToMother);
+        assertEquals(crated.getMother().getAnimalID(), crated.attachBackToMother);
+    }
+
+    @Test
+    void detachedLeakInTheAnimalMapIsLeftAlone() throws Exception {
+        GameServer.mainThread = Thread.currentThread();
+        IsoAnimal leaked = reidWithCratedKit(0);
+
+        assertEquals(7, leaked.attachBackToMother);
+        assertNull(leaked.getMother());
+    }
+
+    @Test
+    void maleReidWithoutBabiesTouchesNoOtherCell() throws Exception {
+        Random random = new Random(25);
+        AnimalCell c = cell(40, 38);
+        IsoAnimal stranger = pen(c, kit(50, doe(9, ApopGenomes.founder(random), (short) 309)));
+        stranger.attachBackToMother = 9;
+        ApopAnimalTracker.loaded(c, 40, 38, chunks(c));
+        AnimalCell a = cell(43, 38);
+        IsoAnimal kept = pen(a, doe(7, ApopGenomes.founder(random), (short) 301));
+        ApopAnimalTracker.loaded(a, 43, 38, chunks(a));
+
+        AnimalCell b = cell(42, 38);
+        IsoAnimal buck = doe(7, ApopGenomes.founder(random), (short) 302);
+        ApopGenomes.male(buck);
+        pen(b, buck);
+        assertTrue(ApopAnimalTracker.loaded(b, 42, 38, chunks(b)));
+
+        assertNotEquals(7, buck.getAnimalID());
+        assertEquals(7, kept.getAnimalID());
+        assertNull(kept.getBabies());
+        assertEquals(9, stranger.attachBackToMother);
+        assertFalse(dataChanged(a));
+        assertFalse(dataChanged(c));
+    }
+
+    @Test
+    void relinkFailureKeepsTheReid() throws Exception {
+        Random random = new Random(26);
+        AnimalCell b = cell(42, 38);
+        IsoAnimal kept = pen(b, doe(7, ApopGenomes.founder(random), (short) 301));
+        IsoAnimal incoming = pen(b, doe(7, ApopGenomes.founder(random), (short) 302));
+        IsoAnimal keptKit = pen(b, kit(50, kept));
+        keptKit.setMother(incoming);
+        ArrayList<IsoAnimal> broken =
+                new ArrayList<>(incoming.getBabies()) {
+                    @Override
+                    public boolean remove(Object o) {
+                        throw new IllegalStateException("broken babies list");
+                    }
+                };
+        setField(IsoAnimal.class, incoming, "babies", broken);
+
+        assertTrue(ApopAnimalTracker.loaded(b, 42, 38, chunks(b)));
+
+        assertEquals(7, kept.getAnimalID());
+        assertNotEquals(7, incoming.getAnimalID());
+        assertEquals(List.of(kept, incoming, keptKit), animalsIn(b));
+        assertSame(incoming, keptKit.getMother());
+    }
+
+    /** Loads the kept doe, puts her rival's kit in the animal map, then loads the rival. */
+    private IsoAnimal reidWithCratedKit(int itemId) throws Exception {
+        Random random = new Random(27);
+        AnimalCell a = cell(43, 38);
+        pen(a, doe(7, ApopGenomes.founder(random), (short) 301));
+        ApopAnimalTracker.loaded(a, 43, 38, chunks(a));
+        IsoAnimal incoming = doe(7, ApopGenomes.founder(random), (short) 302);
+        IsoAnimal crated = kit(50, incoming);
+        crated.itemId = itemId;
+        AnimalInstanceManager.getInstance().getAnimals().put(CRATE_OID, crated);
+
+        AnimalCell b = cell(42, 38);
+        pen(b, incoming);
+        assertTrue(ApopAnimalTracker.loaded(b, 42, 38, chunks(b)));
+        return crated;
+    }
+
+    private static IsoAnimal doe(int animalId, HashMap<String, AnimalGene> genome, short savedOid)
+            throws Exception {
+        IsoAnimal doe = animal(animalId, 100, "rabdoe", savedOid);
+        doe.fullGenome = genome;
+        ApopGenomes.breeder(doe);
+        return doe;
+    }
+
+    /** A kit of {@code mother} whose saved mother id is still 7. */
+    private static IsoAnimal kit(int animalId, IsoAnimal mother) throws Exception {
+        IsoAnimal kit = animal(animalId, 1, ApopGenomes.KIT, (short) (400 + animalId));
+        kit.fullGenome = ApopGenomes.child(mother.fullGenome, null);
+        kit.attachBackToMother = 7;
+        return kit;
     }
 
     private static IsoAnimal rabbit(int animalId, int savedOid, int genomeSeed) throws Exception {

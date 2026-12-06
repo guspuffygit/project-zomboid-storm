@@ -154,13 +154,27 @@ public final class AnimalSpawnMetrics {
                             "Animals loaded from apop_x_y.bin whose animalId another animal"
                                     + " already held. dropped_stale = the same animal, so the copy"
                                     + " with fewer hours survived was dropped; reid = a different"
-                                    + " animal, so the loaded one got a fresh animalId.")
+                                    + " animal, so the loaded one got a fresh animalId."
+                                    + " reid_relink_* = babies that carried a re-id'd animalId:"
+                                    + " relinked to the mother their genome names, kept as they"
+                                    + " were, ambiguous (no single mother), deferred to the main"
+                                    + " thread, or late (relinked from an earlier re-id).")
                     .labelNames("action")
                     .register(StormPrometheus.registry());
 
     private static final CounterDataPoint LOAD_DEDUPE_DROPPED =
             LOAD_DEDUPE.labelValues("dropped_stale");
     private static final CounterDataPoint LOAD_DEDUPE_REID = LOAD_DEDUPE.labelValues("reid");
+    private static final CounterDataPoint LOAD_DEDUPE_RELINKED =
+            LOAD_DEDUPE.labelValues("reid_relinked");
+    private static final CounterDataPoint LOAD_DEDUPE_RELINK_KEPT =
+            LOAD_DEDUPE.labelValues("reid_relink_kept");
+    private static final CounterDataPoint LOAD_DEDUPE_RELINK_AMBIGUOUS =
+            LOAD_DEDUPE.labelValues("reid_relink_ambiguous");
+    private static final CounterDataPoint LOAD_DEDUPE_RELINK_DEFERRED =
+            LOAD_DEDUPE.labelValues("reid_relink_deferred");
+    private static final CounterDataPoint LOAD_DEDUPE_RELINK_LATE =
+            LOAD_DEDUPE.labelValues("reid_relink_late");
 
     private static final Counter VIRTUAL_REGISTERED =
             Counter.builder()
@@ -374,16 +388,20 @@ public final class AnimalSpawnMetrics {
     }
 
     /**
-     * @param action {@code dropped_stale} or {@code reid}
+     * @param action {@code dropped_stale}, {@code reid} or a {@code reid_relink*} label
      */
     public static void recordLoadDedupe(String action) {
         if (!GameServer.server) {
             return;
         }
-        if ("reid".equals(action)) {
-            LOAD_DEDUPE_REID.inc();
-        } else {
-            LOAD_DEDUPE_DROPPED.inc();
+        switch (action) {
+            case "reid" -> LOAD_DEDUPE_REID.inc();
+            case "reid_relinked" -> LOAD_DEDUPE_RELINKED.inc();
+            case "reid_relink_kept" -> LOAD_DEDUPE_RELINK_KEPT.inc();
+            case "reid_relink_ambiguous" -> LOAD_DEDUPE_RELINK_AMBIGUOUS.inc();
+            case "reid_relink_deferred" -> LOAD_DEDUPE_RELINK_DEFERRED.inc();
+            case "reid_relink_late" -> LOAD_DEDUPE_RELINK_LATE.inc();
+            default -> LOAD_DEDUPE_DROPPED.inc();
         }
     }
 

@@ -2,8 +2,10 @@ package io.pzstorm.storm.advice.reattachbacktomom;
 
 import static io.pzstorm.storm.logging.StormLogger.LOGGER;
 
+import io.pzstorm.storm.advice.apop.ApopMotherRelink;
 import net.bytebuddy.asm.Advice;
 import zombie.characters.animals.IsoAnimal;
+import zombie.network.GameServer;
 import zombie.vehicles.BaseVehicle;
 
 /**
@@ -16,6 +18,9 @@ import zombie.vehicles.BaseVehicle;
  * confirms the list can legitimately contain nulls &mdash; this advice mirrors that expectation at
  * the second iteration site.
  *
+ * <p>On the server it first hands the baby to {@link ApopMotherRelink#beforeReattach}, so a baby
+ * still carrying the old id of a mother that was re-id'd at load searches for the right one.
+ *
  * <p>No lambdas / streams &mdash; advice bodies are inlined into the target method and must be
  * plain imperative Java.
  */
@@ -23,6 +28,9 @@ public class FilterVehicleAnimalsAdvice {
 
     @Advice.OnMethodEnter
     public static void onEnter(@Advice.This IsoAnimal self) {
+        if (GameServer.server) {
+            ApopMotherRelink.beforeReattach(self);
+        }
         BaseVehicle vehicle = self.getVehicle();
         if (vehicle == null) {
             return;

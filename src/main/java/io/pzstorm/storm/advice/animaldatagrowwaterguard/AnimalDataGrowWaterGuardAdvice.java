@@ -21,7 +21,7 @@ import zombie.network.GameServer;
  * <p>When another animal within the 8x8 box used by {@code checkForChickenpocalypse} shares the
  * parent's ID, the parent gets a fresh wide ID before the body runs. Vanilla's own check inside
  * {@code grow} would otherwise delete the parent and then the replacement, so the animal vanished
- * at every growth stage boundary. The babies' mother link follows the new ID.
+ * at every growth stage boundary.
  *
  * <p>A parent held in a container grows through {@link AnimalContainerGrowFix} instead of the
  * vanilla body, which drops the grown animal on the ground at the parent's stale position or, at
@@ -87,15 +87,6 @@ public class AnimalDataGrowWaterGuardAdvice {
                 newId = IsoAnimalWideIdAdvice.allocate();
             }
             parent.setAnimalID(newId);
-            ArrayList<IsoAnimal> babies = parent.getBabies();
-            if (babies != null) {
-                for (int i = 0; i < babies.size(); i++) {
-                    IsoAnimal baby = babies.get(i);
-                    if (baby != null && baby.motherId == oldId) {
-                        baby.motherId = newId;
-                    }
-                }
-            }
             LOGGER.warn(
                     "AnimalDataGrowWaterGuardPatch: animalId {} -> {} for {} growing to {} at"
                             + " {},{},{}; {} at {},{} shared the id",
