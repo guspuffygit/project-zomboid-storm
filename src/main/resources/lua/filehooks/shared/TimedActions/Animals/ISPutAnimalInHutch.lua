@@ -8,6 +8,8 @@
 -- inventory. Nothing saves it, and the next restart deletes it.
 --
 -- This complete() keeps the animal in the player's hands when the add fails.
+-- The add also returns false when the coop already holds this animal. The hook
+-- then lets the coop keep her, clears her item id and drops the hand item.
 
 if not ISPutAnimalInHutch or not ISPutAnimalInHutch.complete then
     return
@@ -21,8 +23,24 @@ function ISPutAnimalInHutch:complete()
     local animal = item:getAnimal()
     animal:getBehavior():setHourBeforeLeavingHutch(1)
     if not self.hutch:addAnimalInside(animal) then
-        HaloTextHelper.addBadText(self.character, getText("IGUI_PutAnimalInHutch_HutchFull"))
-        return false
+        if not self.hutch:getAnimalInside():containsValue(animal) then
+            HaloTextHelper.addBadText(self.character, getText("IGUI_PutAnimalInHutch_HutchFull"))
+            return false
+        end
+        animal:setItemID(0)
+        local sq = self.hutch:getSquare()
+        print(
+            "[Storm] hutch put: animal already inside, animalId="
+                .. tostring(animal:getAnimalID())
+                .. " onlineId="
+                .. tostring(animal:getOnlineID())
+                .. " hutch="
+                .. tostring(sq and sq:getX())
+                .. ","
+                .. tostring(sq and sq:getY())
+                .. ","
+                .. tostring(sq and sq:getZ())
+        )
     end
     sendRemoveItemFromContainer(self.character:getInventory(), item)
     self.character:getInventory():Remove(item)

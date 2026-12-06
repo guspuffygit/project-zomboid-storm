@@ -3,6 +3,7 @@ package io.pzstorm.storm.lua;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.pzstorm.storm.UnitTest;
 import java.io.InputStream;
@@ -38,9 +39,15 @@ class HutchLuaFileHooksTest implements UnitTest {
             sendRemoveItemFromContainer = function(inv, item) calls.sentRemove = true end
             ISPutAnimalInHutch = { complete = function() calls.vanilla = true end }
             ISHutchMenu = { onPutAnimalInsideHutch = function(hutch, player) calls.walked = true end }
+            print = function(s) calls.printed = s end
 
             local behavior = { setHourBeforeLeavingHutch = function(self, h) calls.hour = h end }
-            local animal = { getBehavior = function(self) return behavior end }
+            local animal = {
+                getBehavior = function(self) return behavior end,
+                setItemID = function(self, id) calls.itemId = id end,
+                getAnimalID = function(self) return 42 end,
+                getOnlineID = function(self) return 7 end,
+            }
             item = { class = "AnimalInventoryItem", getAnimal = function(self) return animal end }
             local inventory = { Remove = function(self, i) calls.removed = true end }
             character = {
@@ -50,9 +57,22 @@ class HutchLuaFileHooksTest implements UnitTest {
                 setPrimaryHandItem = function(self, i) self.primary = i end,
                 setSecondaryHandItem = function(self, i) end,
             }
-            function makeAction(accepts)
+            local square = {
+                getX = function(self) return 100 end,
+                getY = function(self) return 200 end,
+                getZ = function(self) return 0 end,
+            }
+            function makeAction(accepts, inside, containsFails)
                 local action = { character = character, hutch = {
                     addAnimalInside = function(self, a) calls.added = true return accepts end,
+                    getAnimalInside = function(self)
+                        return { containsValue = function(self, a)
+                            calls.checked = true
+                            if containsFails then error("containsValue failed") end
+                            return inside
+                        end }
+                    end,
+                    getSquare = function(self) return square end,
                 } }
                 setmetatable(action, { __index = ISPutAnimalInHutch })
                 return action
@@ -92,24 +112,46 @@ class HutchLuaFileHooksTest implements UnitTest {
     }
 
     @Test
-    void refusedPutKeepsTheAnimalInHand() throws Exception {
+    void fullCoopKeepsTheAnimalInHand() throws Exception {
         run(resource(PUT_HOOK));
-        Object[] result = run("return makeAction(false):complete()");
+        Object[] result = run("return makeAction(false, false):complete()");
 
         assertEquals(Boolean.FALSE, result[1]);
         KahluaTable calls = calls();
         assertEquals(Boolean.TRUE, calls.rawget("added"));
+        assertEquals(Boolean.TRUE, calls.rawget("checked"));
         assertNull(calls.rawget("removed"), "item must stay in the inventory");
         assertNull(calls.rawget("sentRemove"));
         assertNull(calls.rawget("vanilla"));
+        assertNull(calls.rawget("itemId"));
+        assertNull(calls.rawget("printed"));
         assertEquals("IGUI_PutAnimalInHutch_HutchFull", calls.rawget("halo"));
         assertEquals(env.rawget("item"), ((KahluaTable) env.rawget("character")).rawget("primary"));
     }
 
     @Test
+    void alreadyInsideDropsTheHandCopy() throws Exception {
+        run(resource(PUT_HOOK));
+        Object[] result = run("return makeAction(false, true):complete()");
+
+        assertEquals(Boolean.TRUE, result[1]);
+        KahluaTable calls = calls();
+        assertEquals(Boolean.TRUE, calls.rawget("removed"));
+        assertEquals(Boolean.TRUE, calls.rawget("sentRemove"));
+        assertNull(calls.rawget("halo"));
+        assertEquals(0.0, calls.rawget("itemId"));
+        assertEquals(1.0, calls.rawget("hour"));
+        String printed = (String) calls.rawget("printed");
+        assertNotNull(printed);
+        assertTrue(printed.contains("already inside"), printed);
+        assertTrue(printed.contains("animalId=42"), printed);
+        assertNull(((KahluaTable) env.rawget("character")).rawget("primary"));
+    }
+
+    @Test
     void acceptedPutRemovesTheItemLikeVanilla() throws Exception {
         run(resource(PUT_HOOK));
-        Object[] result = run("return makeAction(true):complete()");
+        Object[] result = run("return makeAction(true, false):complete()");
 
         assertEquals(Boolean.TRUE, result[1]);
         KahluaTable calls = calls();
@@ -117,7 +159,26 @@ class HutchLuaFileHooksTest implements UnitTest {
         assertEquals(Boolean.TRUE, calls.rawget("sentRemove"));
         assertEquals(1.0, calls.rawget("hour"));
         assertNull(calls.rawget("halo"));
+        assertNull(calls.rawget("checked"));
+        assertNull(calls.rawget("itemId"));
+        assertNull(calls.rawget("printed"));
         assertNull(((KahluaTable) env.rawget("character")).rawget("primary"));
+    }
+
+    @Test
+    void containsValueErrorKeepsTheItem() throws Exception {
+        run(resource(PUT_HOOK));
+        Object[] result =
+                run(
+                        "local ok = pcall(function() return makeAction(false, true, true):complete() end)"
+                                + " return ok");
+
+        assertEquals(Boolean.FALSE, result[1]);
+        KahluaTable calls = calls();
+        assertEquals(Boolean.TRUE, calls.rawget("checked"));
+        assertNull(calls.rawget("sentRemove"));
+        assertNull(calls.rawget("removed"));
+        assertEquals(env.rawget("item"), ((KahluaTable) env.rawget("character")).rawget("primary"));
     }
 
     @Test
