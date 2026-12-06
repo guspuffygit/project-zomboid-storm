@@ -504,7 +504,7 @@ tasks.register('signAgentlib') {
 		}
 
 		def proc = new ProcessBuilder('az', 'account', 'get-access-token', '--tenant', signTenant,
-		'--resource', 'https://codesigning.azure.net', '--query', 'accessToken', '-o', 'tsv').start()
+				'--resource', 'https://codesigning.azure.net', '--query', 'accessToken', '-o', 'tsv').start()
 		def token = proc.inputStream.text.trim()
 		def stderr = proc.errorStream.text
 		if (proc.waitFor() != 0 || token.isEmpty()) {
