@@ -9,6 +9,6 @@ public class NestBoxParseAdvice {
     @Advice.OnMethodEnter
     public static void onEnter(
             @Advice.FieldValue("player") Object player, @Advice.Argument(0) Object packet) {
-        HutchNestBoxClientSync.releaseStaleNest(player, packet);
+        HutchNestBoxClientSync.releaseStaleSlots(player, packet);
     }
 }

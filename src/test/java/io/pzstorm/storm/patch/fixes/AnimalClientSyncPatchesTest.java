@@ -22,10 +22,14 @@ import org.junit.jupiter.api.Test;
 import sun.misc.Unsafe;
 import zombie.characters.IsoPlayer;
 import zombie.characters.animals.IsoAnimal;
+import zombie.characters.animals.datas.AnimalData;
 import zombie.inventory.types.AnimalInventoryItem;
+import zombie.iso.objects.IsoDeadBody;
 import zombie.iso.objects.IsoHutch;
 import zombie.network.GameServer;
+import zombie.network.fields.character.AnimalStateVariables;
 import zombie.network.packets.character.AnimalCommandPacket;
+import zombie.network.packets.character.AnimalPacket;
 import zombie.vehicles.BaseVehicle;
 
 /**
@@ -235,10 +239,173 @@ class AnimalClientSyncPatchesTest implements UnitTest {
     void nestClientSyncIgnoresBadInput() throws Exception {
         IsoAnimal hen = (IsoAnimal) unsafe().allocateInstance(IsoAnimal.class);
         hen.nestBox = 2;
-        HutchNestBoxClientSync.releaseStaleNest(null, null);
-        HutchNestBoxClientSync.releaseStaleNest(new Object(), new Object());
-        HutchNestBoxClientSync.releaseStaleNest(hen, new Object());
+        HutchNestBoxClientSync.releaseStaleSlots(null, null);
+        HutchNestBoxClientSync.releaseStaleSlots(new Object(), new Object());
+        HutchNestBoxClientSync.releaseStaleSlots(hen, new Object());
         assertEquals(2, hen.nestBox);
+    }
+
+    @Test
+    void staleCoopPositionNeverBlanksTheHenThere() throws Exception {
+        IsoHutch coop = coop();
+        IsoAnimal a = hen(3);
+        IsoAnimal b = hen(3);
+        coop.animalInside.put(3, b);
+        int forgot = HutchNestBoxClientSync.stats().get("positionForgot");
+
+        HutchNestBoxClientSync.releasePosition(a, a.getData(), packet(1, 5), coop);
+
+        assertSame(b, coop.animalInside.get(3));
+        assertEquals(-1, a.getData().getHutchPosition());
+        assertEquals(3, a.getData().getPreferredHutchPosition());
+        assertEquals(forgot + 1, (int) HutchNestBoxClientSync.stats().get("positionForgot"));
+    }
+
+    @Test
+    void nestEntryLeavesTheCoopPosition() throws Exception {
+        IsoHutch coop = coop();
+        IsoAnimal a = hen(3);
+        coop.animalInside.put(3, a);
+        int left = HutchNestBoxClientSync.stats().get("positionLeft");
+
+        AnimalPacket packet = packet(1, -1);
+        packet.hutchNestBox = 2;
+        HutchNestBoxClientSync.releasePosition(a, a.getData(), packet, coop);
+
+        assertFalse(coop.animalInside.containsKey(3));
+        assertEquals(-1, a.getData().getHutchPosition());
+        assertEquals(3, a.getData().getPreferredHutchPosition());
+        assertEquals(left + 1, (int) HutchNestBoxClientSync.stats().get("positionLeft"));
+    }
+
+    @Test
+    void henStayingInHerPositionIsLeftToVanilla() throws Exception {
+        IsoHutch coop = coop();
+        IsoAnimal a = hen(3);
+        coop.animalInside.put(3, a);
+
+        HutchNestBoxClientSync.releasePosition(a, a.getData(), packet(1, 3), coop);
+
+        assertSame(a, coop.animalInside.get(3));
+        assertEquals(3, a.getData().getHutchPosition());
+    }
+
+    @Test
+    void exitPacketKeepsAnotherHenAndHerBody() throws Exception {
+        GameServer.server = false;
+        IsoHutch coop = coop();
+        IsoAnimal a = hen(3);
+        IsoAnimal b = hen(3);
+        a.hutch = coop;
+        coop.animalInside.put(3, b);
+        IsoDeadBody body = (IsoDeadBody) unsafe().allocateInstance(IsoDeadBody.class);
+        coop.deadBodiesInside.put(3, body);
+
+        HutchNestBoxClientSync.releaseSlots(a, packet(0, -1));
+
+        assertEquals(-1, a.getData().getHutchPosition());
+        assertSame(b, coop.animalInside.get(3));
+        assertSame(body, coop.deadBodiesInside.get(3));
+
+        coop.removeAnimal(a);
+        assertSame(b, coop.animalInside.get(3));
+        assertSame(body, coop.deadBodiesInside.get(3));
+    }
+
+    @Test
+    void exitPacketForHerOwnPositionIsLeftToVanilla() throws Exception {
+        GameServer.server = false;
+        IsoHutch coop = coop();
+        IsoAnimal a = hen(3);
+        a.hutch = coop;
+        coop.animalInside.put(3, a);
+
+        HutchNestBoxClientSync.releaseSlots(a, packet(0, -1));
+
+        assertEquals(3, a.getData().getHutchPosition());
+        assertSame(a, coop.animalInside.get(3));
+
+        coop.removeAnimal(a);
+        assertFalse(coop.animalInside.containsKey(3));
+    }
+
+    @Test
+    void deadHenIsLeftToVanilla() throws Exception {
+        IsoHutch coop = coop();
+        IsoAnimal a = hen(3);
+        IsoAnimal b = hen(3);
+        a.hutch = coop;
+        coop.animalInside.put(3, b);
+
+        AnimalPacket dead = packet(0, -1);
+        dead.variables = AnimalStateVariables.Flags.isDead;
+        HutchNestBoxClientSync.releaseSlots(a, dead);
+        assertEquals(3, a.getData().getHutchPosition());
+
+        setField(a, "health", 0.0F);
+        HutchNestBoxClientSync.releaseSlots(a, packet(0, -1));
+        assertEquals(3, a.getData().getHutchPosition());
+    }
+
+    @Test
+    void henMovedToAnotherCoopLeavesTheOldOneAndSparesTheNew() throws Exception {
+        IsoHutch coop1 = coop();
+        IsoHutch coop2 = coop();
+        IsoAnimal a = hen(3);
+        IsoAnimal b = hen(3);
+        a.hutch = coop1;
+        coop1.animalInside.put(3, a);
+        coop2.animalInside.put(3, b);
+
+        HutchNestBoxClientSync.releasePosition(a, a.getData(), packet(1, 5), coop2);
+
+        assertSame(b, coop2.animalInside.get(3));
+        assertEquals(-1, a.getData().getHutchPosition());
+        assertFalse(coop1.animalInside.containsKey(3));
+    }
+
+    @Test
+    void nestAndPositionHalvesDecideSeparately() throws Exception {
+        IsoHutch coop = coop();
+        IsoAnimal a = hen(3);
+        coop.animalInside.put(3, a);
+        a.nestBox = 1;
+        coop.getNestBox(1).animal = a;
+        AnimalPacket packet = packet(1, 5);
+
+        HutchNestBoxClientSync.releaseNest(a, packet, coop);
+        HutchNestBoxClientSync.releasePosition(a, a.getData(), packet, coop);
+
+        assertNull(coop.getNestBox(1).animal);
+        assertEquals(-1, a.nestBox);
+        assertSame(a, coop.animalInside.get(3));
+        assertEquals(3, a.getData().getHutchPosition());
+    }
+
+    @Test
+    void deleteAfterNestEntryEmptiesTheNestNotThePosition() throws Exception {
+        IsoHutch coop = coop();
+        IsoAnimal a = hen(3);
+        IsoAnimal b = hen(3);
+        a.hutch = coop;
+        coop.animalInside.put(3, a);
+
+        HutchNestBoxClientSync.releasePosition(a, a.getData(), packet(1, -1), coop);
+        coop.getNestBox(1).animal = a;
+        a.nestBox = 1;
+        coop.animalInside.put(3, b);
+
+        // AnimalUpdatePacket's delete branch
+        if (a.getHutch() != null) {
+            if (a.getData().getHutchPosition() != -1) {
+                a.getHutch().animalInside.remove(a.getData().getHutchPosition());
+            } else if (a.getNestBoxIndex() != -1) {
+                a.getHutch().getNestBox(a.getNestBoxIndex()).animal = null;
+            }
+        }
+
+        assertNull(coop.getNestBox(1).animal);
+        assertSame(b, coop.animalInside.get(3));
     }
 
     @Test
@@ -363,9 +530,47 @@ class AnimalClientSyncPatchesTest implements UnitTest {
     }
 
     private static void setField(Object target, String name, Object value) throws Exception {
-        Field field = target.getClass().getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(target, value);
+        for (Class<?> c = target.getClass(); c != null; c = c.getSuperclass()) {
+            try {
+                Field field = c.getDeclaredField(name);
+                field.setAccessible(true);
+                field.set(target, value);
+                return;
+            } catch (NoSuchFieldException ignored) {
+                // keep walking up
+            }
+        }
+        throw new NoSuchFieldException(name);
+    }
+
+    private static IsoHutch coop() throws Exception {
+        IsoHutch hutch = (IsoHutch) unsafe().allocateInstance(IsoHutch.class);
+        hutch.animalInside = new HashMap<>();
+        hutch.deadBodiesInside = new HashMap<>();
+        HashMap<Integer, IsoHutch.NestBox> nests = new HashMap<>();
+        nests.put(0, hutch.new NestBox(0));
+        nests.put(1, hutch.new NestBox(1));
+        setField(hutch, "nestBoxes", nests);
+        return hutch;
+    }
+
+    private static IsoAnimal hen(int position) throws Exception {
+        IsoAnimal hen = (IsoAnimal) unsafe().allocateInstance(IsoAnimal.class);
+        AnimalData data = (AnimalData) unsafe().allocateInstance(AnimalData.class);
+        data.setHutchPosition(position);
+        data.setPreferredHutchPosition(position);
+        setField(hen, "data", data);
+        setField(hen, "health", 1.0F);
+        hen.nestBox = -1;
+        return hen;
+    }
+
+    private static AnimalPacket packet(int location, int hutchPosition) {
+        AnimalPacket packet = new AnimalPacket();
+        packet.location = (byte) location;
+        packet.hutchPosition = (byte) hutchPosition;
+        packet.hutchNestBox = -1;
+        return packet;
     }
 
     private static Unsafe unsafe() throws Exception {
