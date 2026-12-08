@@ -2,7 +2,6 @@ package io.pzstorm.storm.advice.fencecutaway;
 
 import static io.pzstorm.storm.logging.StormLogger.LOGGER;
 
-import io.pzstorm.storm.client.render.RendererHooks;
 import zombie.iso.IsoGridSquare;
 
 /**
@@ -41,7 +40,7 @@ public final class FenceCutawayLimit {
     private FenceCutawayLimit() {}
 
     public static boolean active() {
-        return maxAlongSquares > 0 && !failed && !RendererHooks.get().drawsWorld();
+        return maxAlongSquares > 0 && !failed;
     }
 
     /** Called only after vanilla said yes. */
