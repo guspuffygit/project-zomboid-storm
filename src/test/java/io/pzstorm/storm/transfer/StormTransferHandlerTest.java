@@ -3,7 +3,9 @@ package io.pzstorm.storm.transfer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.pzstorm.storm.UnitTest;
@@ -444,6 +446,45 @@ class StormTransferHandlerTest implements UnitTest {
             // Different type -> burst resets, full duration applied
             assertEquals(1000L, millis);
             assertEquals(0, getLightweightCount(player));
+        }
+    }
+
+    @Nested
+    class ExecutingPlayer {
+
+        @Test
+        void namesThePlayerOnlyWhileTheMoveRuns() throws Exception {
+            IsoPlayer player = newPlayer(newContainer("player"));
+
+            IsoPlayer seen =
+                    StormTransferHandler.actingAs(player, StormTransferHandler::executingPlayer);
+
+            assertSame(player, seen);
+            assertNull(StormTransferHandler.executingPlayer());
+        }
+
+        @Test
+        void restoresTheOuterPlayerAfterANestedMoveThrows() throws Exception {
+            IsoPlayer outer = newPlayer(newContainer("player"));
+            IsoPlayer inner = newPlayer(newContainer("player"));
+
+            IsoPlayer after =
+                    StormTransferHandler.actingAs(
+                            outer,
+                            () -> {
+                                assertThrows(
+                                        IllegalStateException.class,
+                                        () ->
+                                                StormTransferHandler.actingAs(
+                                                        inner,
+                                                        () -> {
+                                                            throw new IllegalStateException();
+                                                        }));
+                                return StormTransferHandler.executingPlayer();
+                            });
+
+            assertSame(outer, after);
+            assertNull(StormTransferHandler.executingPlayer());
         }
     }
 

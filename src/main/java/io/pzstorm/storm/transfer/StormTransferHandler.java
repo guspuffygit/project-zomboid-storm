@@ -14,6 +14,7 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.function.Supplier;
 import se.krka.kahlua.vm.KahluaTable;
 import zombie.GameTime;
 import zombie.Lua.LuaEventManager;
@@ -90,6 +91,8 @@ public class StormTransferHandler {
 
     private static final ConcurrentHashMap<IsoPlayer, LightweightPickupData> lightweightPickups =
             new ConcurrentHashMap<>();
+
+    private static IsoPlayer executingPlayer;
 
     /**
      * One side of a transfer. Container legs wrap a resolved {@link ItemContainer}; floor legs
@@ -405,7 +408,35 @@ public class StormTransferHandler {
         }
     }
 
+    /**
+     * The player whose transfer or placement Storm is executing on the server main thread, or null
+     * outside one. Mods read it to attribute side effects of the move, such as the animal an {@code
+     * IsoGridSquare.AddWorldInventoryItem} drop puts in the world.
+     */
+    public static IsoPlayer executingPlayer() {
+        return executingPlayer;
+    }
+
+    static <T> T actingAs(IsoPlayer player, Supplier<T> body) {
+        IsoPlayer previous = executingPlayer;
+        executingPlayer = player;
+        try {
+            return body.get();
+        } finally {
+            executingPlayer = previous;
+        }
+    }
+
     private static void executeTransfer(String uuid, PendingTransfer p) {
+        actingAs(
+                p.player,
+                () -> {
+                    executeLegs(uuid, p);
+                    return null;
+                });
+    }
+
+    private static void executeLegs(String uuid, PendingTransfer p) {
         if (p.src instanceof FloorPickupLeg pickup) {
             executeFloorPickup(uuid, p, pickup);
             return;
@@ -625,6 +656,10 @@ public class StormTransferHandler {
      *     retry on a later tick; {@code true} once the request has been settled either way.
      */
     private static boolean executePlacement(PendingPlacement placement) {
+        return actingAs(placement.player, () -> place(placement));
+    }
+
+    private static boolean place(PendingPlacement placement) {
         IsoPlayer player = placement.player;
         InventoryItem item = player.getInventory().getItemWithIDRecursiv(placement.itemId);
         if (item == null) {
