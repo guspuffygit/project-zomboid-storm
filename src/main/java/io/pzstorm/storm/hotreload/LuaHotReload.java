@@ -19,8 +19,8 @@ import zombie.Lua.LuaManager;
  * stack traces and is required by {@code MapObjects.reroute}. Its mod id makes {@code
  * LuaManager.getCallingModId} attribute the code to that mod, so the legacy file globals and {@code
  * getModStorage()} use {@code mod_storage/<id>/}. A null mod id runs the chunk as game code. Game
- * code reaches its own files through {@code GameFile}, and the legacy file globals and {@code
- * getModStorage()} throw for it.
+ * code reaches its own files through {@code GameFile}. For game code the legacy file globals and
+ * {@code getModStorage()} throw, and Kahlua logs the exception and returns nil to the Lua caller.
  */
 public final class LuaHotReload {
 

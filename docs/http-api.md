@@ -133,7 +133,7 @@ Two optional query parameters set the chunk's origin, which 42.23.0 uses to deci
 | `path` | File the source came from. Its basename names the chunk in stack traces. Without it the chunk is named `storm-hotreload.lua`. |
 | `modId` | Runs the chunk as this loaded mod. `getFileReader`, `getFileWriter` and the other legacy file globals use `Zomboid/mod_storage/<modId>/`, and `getModStorage()` works. Must name a loaded mod. A mod's pre-rename id is rejected. |
 
-Without `modId` the chunk runs as game code. It reads and writes the game's own files through `GameFile` (for example `GameFile.keys:lines()`). The legacy file globals throw "only for mods", and `getModStorage()` throws. Pass `modId` when testing a mod's own code, and for any chunk that does file I/O or reloads a file that does. Leave it out for probes that touch no files.
+Without `modId` the chunk runs as game code. It reads and writes the game's own files through `GameFile` (for example `GameFile.keys:lines()`). The legacy file globals and `getModStorage()` log an exception to `console.txt` ("only for mods", "No calling mod found in stack") and return `nil`, so a `pcall` around them still succeeds. Pass `modId` when testing a mod's own code, and for any chunk that does file I/O or reloads a file that does. Leave it out for probes that touch no files.
 
 ```bash
 curl -X POST --data-binary @MyMod_Client.lua \
