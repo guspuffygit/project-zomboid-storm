@@ -18,12 +18,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import sun.misc.Unsafe;
 import zombie.characters.animals.IsoAnimal;
-import zombie.core.random.RandStandard;
 import zombie.inventory.ItemContainer;
 import zombie.inventory.types.AnimalInventoryItem;
 import zombie.iso.IsoGridSquare;
@@ -40,12 +38,6 @@ class OnAnimalReidEventTest implements UnitTest {
     private AnimalInstanceManager manager;
     private boolean savedServerFlag;
     private Set<Short> savedDeleted;
-
-    /** The animal map's id counter starts from {@code Rand.Next}. */
-    @BeforeAll
-    static void seedEngineRandom() {
-        RandStandard.INSTANCE.init();
-    }
 
     @BeforeEach
     void setUp() throws Exception {

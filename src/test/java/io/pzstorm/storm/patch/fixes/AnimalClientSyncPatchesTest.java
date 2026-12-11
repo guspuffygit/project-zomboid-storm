@@ -191,10 +191,10 @@ class AnimalClientSyncPatchesTest implements UnitTest {
         setField(hutch, "maxNestBox", 1);
         IsoAnimal hen = (IsoAnimal) unsafe().allocateInstance(IsoAnimal.class);
         hen.nestBox = 1;
-        IsoHutch.NestBox nest = hutch.new NestBox(1);
+        IsoHutch.NestBox nest = new IsoHutch.NestBox(1);
         nest.animal = hen;
         HashMap<Integer, IsoHutch.NestBox> nests = new HashMap<>();
-        nests.put(0, hutch.new NestBox(0));
+        nests.put(0, new IsoHutch.NestBox(0));
         nests.put(1, nest);
         setField(hutch, "nestBoxes", nests);
 
@@ -426,7 +426,7 @@ class AnimalClientSyncPatchesTest implements UnitTest {
     @Test
     void loadedNestHenGivesTheSlotBack() throws Exception {
         IsoHutch hutch = (IsoHutch) unsafe().allocateInstance(IsoHutch.class);
-        IsoHutch.NestBox box = hutch.new NestBox(0);
+        IsoHutch.NestBox box = new IsoHutch.NestBox(0);
         IsoAnimal registered = (IsoAnimal) unsafe().allocateInstance(IsoAnimal.class);
 
         box.animal = (IsoAnimal) unsafe().allocateInstance(IsoAnimal.class);
@@ -441,7 +441,7 @@ class AnimalClientSyncPatchesTest implements UnitTest {
     @Test
     void nestClientLoadIgnoresBadInput() throws Exception {
         IsoHutch hutch = (IsoHutch) unsafe().allocateInstance(IsoHutch.class);
-        IsoHutch.NestBox box = hutch.new NestBox(0);
+        IsoHutch.NestBox box = new IsoHutch.NestBox(0);
         HutchNestBoxClientSync.dropLoadedNestHen(null, null);
         HutchNestBoxClientSync.dropLoadedNestHen(new Object(), null);
         HutchNestBoxClientSync.dropLoadedNestHen(box, null);
@@ -550,8 +550,8 @@ class AnimalClientSyncPatchesTest implements UnitTest {
         hutch.animalInside = new HashMap<>();
         hutch.deadBodiesInside = new HashMap<>();
         HashMap<Integer, IsoHutch.NestBox> nests = new HashMap<>();
-        nests.put(0, hutch.new NestBox(0));
-        nests.put(1, hutch.new NestBox(1));
+        nests.put(0, new IsoHutch.NestBox(0));
+        nests.put(1, new IsoHutch.NestBox(1));
         setField(hutch, "nestBoxes", nests);
         return hutch;
     }

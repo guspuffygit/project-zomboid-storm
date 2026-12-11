@@ -17,23 +17,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import zombie.characters.IsoGameCharacter;
 import zombie.characters.animals.AnimalGene;
 import zombie.characters.animals.IsoAnimal;
-import zombie.core.random.RandStandard;
 import zombie.network.GameServer;
 
 class ApopMotherRelinkTest implements UnitTest {
 
     private static final int SEEDS = 1_000;
-
-    @BeforeAll
-    static void seedEngineRandom() {
-        RandStandard.INSTANCE.init();
-    }
 
     private boolean savedServerFlag;
 

@@ -18,6 +18,8 @@ class GameVersionReaderTest implements UnitTest {
         GameVersion game = Core.getInstance().getGameVersion();
         assertEquals(game.getMajor(), read.getMajor());
         assertEquals(game.getMinor(), read.getMinor());
+        assertEquals(game.getPatch(), read.getPatch());
+        assertEquals(game.getSuffix(), read.getSuffix());
     }
 
     @Test
