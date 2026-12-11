@@ -32,6 +32,35 @@ class PacketEventTypesTest implements UnitTest {
                     "zombie.network.packets.character.PlayerPacket",
                     "zombie.network.packets.vehicle.VehiclePhysicsPacket");
 
+    /**
+     * Server-handled packets that inherit a listed packet's {@code processServer}. The advice fires
+     * with the subclass as the runtime class, so each needs a typed event of its own.
+     */
+    private static final List<String> INHERITING_SERVER_PACKETS =
+            List.of("zombie.network.packets.service.DebugRemoveItemPacket");
+
+    @Test
+    void inheritingServerPacketsShouldHaveTypedEventClass() throws ClassNotFoundException {
+        ClassLoader loader = getClass().getClassLoader();
+        for (String fqcn : INHERITING_SERVER_PACKETS) {
+            Class<?> packetClass = Class.forName(fqcn, false, loader);
+            Assertions.assertTrue(
+                    PacketEventDispatcher.SUPPORTED_PACKETS.contains(
+                            packetClass.getSuperclass().getName()),
+                    fqcn + " no longer extends a listed packet");
+            PacketSetting setting = packetClass.getAnnotation(PacketSetting.class);
+            Assertions.assertTrue(
+                    setting != null && (setting.handlingType() & 1) != 0,
+                    fqcn + " is no longer handled by the server");
+
+            String simpleName = fqcn.substring(fqcn.lastIndexOf('.') + 1);
+            Class<?> eventClass = Class.forName(EVENT_PACKAGE + simpleName + "Event");
+            Assertions.assertTrue(PacketEvent.class.isAssignableFrom(eventClass));
+            Assertions.assertDoesNotThrow(
+                    () -> eventClass.getConstructor(Object.class, UdpConnection.class));
+        }
+    }
+
     @Test
     void allSupportedPacketsShouldHaveTypedEventClass() {
         List<String> missing = new ArrayList<>();

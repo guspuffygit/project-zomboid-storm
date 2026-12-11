@@ -17,9 +17,10 @@ import zombie.Lua.LuaManager;
  *
  * <p>The chunk's {@link ChunkOrigin} decides how 42.23.0 treats the code. Its filename appears in
  * stack traces and is required by {@code MapObjects.reroute}. Its mod id makes {@code
- * LuaManager.getCallingModId} attribute the code to that mod, so guarded globals refuse it, file
- * I/O goes to {@code mod_storage/<id>/}, and {@code getModStorage()} resolves. A null mod id runs
- * the chunk as trusted vanilla code.
+ * LuaManager.getCallingModId} attribute the code to that mod, so the legacy file globals and {@code
+ * getModStorage()} use {@code mod_storage/<id>/}. A null mod id runs the chunk as game code. Game
+ * code reaches its own files through {@code GameFile}, and the legacy file globals and {@code
+ * getModStorage()} throw for it.
  */
 public final class LuaHotReload {
 

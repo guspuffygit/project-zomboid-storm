@@ -20,6 +20,7 @@ import se.krka.kahlua.integration.annotations.LuaMethod;
 import se.krka.kahlua.vm.JavaFunction;
 import se.krka.kahlua.vm.KahluaTable;
 import se.krka.kahlua.vm.KahluaTableIterator;
+import zombie.HiddenFromLua;
 import zombie.Lua.LuaManager;
 
 /**
@@ -56,6 +57,16 @@ public final class LuaTypeStubGenerator {
                     "true",
                     "until",
                     "while");
+
+    /** Hand-written stubs for Kahlua library functions whose Java signature is varargs. */
+    private static final Map<String, String> TYPED_ENV_FUNCTIONS =
+            Map.of(
+                    "iter",
+                    "---@param iterable any a Java Iterable or Iterator\n"
+                            + "---@return fun(state: any, index: integer): integer?, any\n"
+                            + "---@return any state\n"
+                            + "---@return integer index\n"
+                            + "function iter(iterable) end\n\n");
 
     private static int skippedClasses;
 
@@ -226,7 +237,9 @@ public final class LuaTypeStubGenerator {
         for (Field field : fields) {
             try {
                 int mods = field.getModifiers();
-                if (Modifier.isPublic(mods) && Modifier.isStatic(mods)) {
+                if (Modifier.isPublic(mods)
+                        && Modifier.isStatic(mods)
+                        && !field.isAnnotationPresent(HiddenFromLua.class)) {
                     String fieldName = field.getName();
                     if (LUA_KEYWORDS.contains(fieldName)) fieldName += "_";
                     w.write("---@field " + fieldName + " " + toLuaType(field.getType()) + "\n");
@@ -246,6 +259,7 @@ public final class LuaTypeStubGenerator {
         for (Constructor<?> ctor : ctors) {
             try {
                 if (!Modifier.isPublic(ctor.getModifiers())) continue;
+                if (ctor.isAnnotationPresent(HiddenFromLua.class)) continue;
                 writeConstructor(w, simpleName, ctor);
             } catch (Throwable t) {
                 // skip constructors that can't be reflected
@@ -261,6 +275,7 @@ public final class LuaTypeStubGenerator {
         for (Method method : methods) {
             try {
                 if (!Modifier.isPublic(method.getModifiers())) continue;
+                if (method.isAnnotationPresent(HiddenFromLua.class)) continue;
                 if (method.isBridge()) continue;
                 if (isObjectMethod(method)) continue;
 
@@ -338,6 +353,7 @@ public final class LuaTypeStubGenerator {
             try {
                 LuaMethod ann = method.getAnnotation(LuaMethod.class);
                 if (ann == null || !ann.global()) continue;
+                if (method.isAnnotationPresent(HiddenFromLua.class)) continue;
 
                 String luaName = ann.name().isEmpty() ? method.getName() : ann.name();
                 coveredNames.add(luaName);
@@ -387,6 +403,9 @@ public final class LuaTypeStubGenerator {
             try {
                 if (value instanceof KahluaTable) {
                     writeTableStub(w, name, (KahluaTable) value, 0);
+                    envCount++;
+                } else if (value instanceof JavaFunction && TYPED_ENV_FUNCTIONS.containsKey(name)) {
+                    w.write(TYPED_ENV_FUNCTIONS.get(name));
                     envCount++;
                 } else if (value instanceof JavaFunction) {
                     w.write("---@param ... any\n");

@@ -198,10 +198,14 @@ public final class StormServerModDirs {
 
     /**
      * Mod-id → mod root dir for every mod folder under the given items' {@code mods/} dirs. First
-     * item wins a duplicate id, mirroring the server's own item order.
+     * item wins a duplicate id, mirroring the server's own item order. A mod's {@code
+     * renamedFromId} ids pin to its dir too, so an old id resolves to the server's copy and not to
+     * whichever local item vanilla's rename lookup read first. A current id always beats an old
+     * one.
      */
     static Map<String, String> scanItems(List<Path> itemFolders) {
         Map<String, String> dirs = new LinkedHashMap<>();
+        Map<String, String> renamed = new LinkedHashMap<>();
         for (Path itemFolder : itemFolders) {
             Path modsDir = itemFolder.resolve("mods");
             if (!Files.isDirectory(modsDir)) {
@@ -210,14 +214,19 @@ public final class StormServerModDirs {
             try (DirectoryStream<Path> mods =
                     Files.newDirectoryStream(modsDir, Files::isDirectory)) {
                 for (Path modDir : mods) {
+                    String dir = modDir.toAbsolutePath().toString();
                     for (String modId : readModIds(modDir)) {
-                        dirs.putIfAbsent(modId, modDir.toAbsolutePath().toString());
+                        dirs.putIfAbsent(modId, dir);
+                    }
+                    for (String renamedFromId : readRenamedFromIds(modDir)) {
+                        renamed.putIfAbsent(renamedFromId, dir);
                     }
                 }
             } catch (Exception e) {
                 LOGGER.warn("Could not scan workshop item mods dir {}: {}", modsDir, e.toString());
             }
         }
+        renamed.forEach(dirs::putIfAbsent);
         return dirs;
     }
 
@@ -231,6 +240,15 @@ public final class StormServerModDirs {
      * whenever the vanilla walk could not see the item.
      */
     static List<String> readModIds(Path modDir) {
+        return readModInfoValues(modDir, "id=", true);
+    }
+
+    /** Every {@code renamedFromId=} the mod's {@code mod.info} files declare. */
+    static List<String> readRenamedFromIds(Path modDir) {
+        return readModInfoValues(modDir, "renamedFromId=", false);
+    }
+
+    private static List<String> readModInfoValues(Path modDir, String key, boolean firstOnly) {
         List<Path> candidates = new ArrayList<>();
         candidates.add(modDir.resolve("mod.info"));
         try (DirectoryStream<Path> subDirs = Files.newDirectoryStream(modDir, Files::isDirectory)) {
@@ -240,7 +258,7 @@ public final class StormServerModDirs {
         } catch (Exception e) {
             return List.of();
         }
-        List<String> ids = new ArrayList<>();
+        List<String> values = new ArrayList<>();
         for (Path candidate : candidates) {
             if (!Files.isRegularFile(candidate)) {
                 continue;
@@ -251,20 +269,23 @@ public final class StormServerModDirs {
                     if (!line.isEmpty() && line.charAt(0) == '\uFEFF') {
                         line = line.substring(1);
                     }
+
                     // same parse as vanilla ChooseGameInfo.readModInfoAux
-                    if (line.startsWith("id=")) {
-                        String id = line.replace("id=", "").trim();
-                        if (!id.isEmpty() && !ids.contains(id)) {
-                            ids.add(id);
+                    if (line.startsWith(key)) {
+                        String value = line.substring(key.length()).trim();
+                        if (!value.isEmpty() && !values.contains(value)) {
+                            values.add(value);
                         }
-                        break;
+                        if (firstOnly) {
+                            break;
+                        }
                     }
                 }
             } catch (Exception e) {
                 LOGGER.warn("Could not read {}: {}", candidate, e.toString());
             }
         }
-        return ids;
+        return values;
     }
 
     /**
@@ -452,9 +473,9 @@ public final class StormServerModDirs {
     }
 
     /**
-     * Drops every cached {@code ChooseGameInfo.Mod}. Wholesale rather than per corrected id: the
-     * caches are keyed by mod id but the objects carry a folder, and any id the shadowing pack also
-     * ships was resolved under the pre-hoist order.
+     * Drops every cached {@code ChooseGameInfo.Mod} and the rename map built from them. Wholesale
+     * rather than per corrected id: the caches are keyed by mod id but the objects carry a folder,
+     * and any id the shadowing pack also ships was resolved under the pre-hoist order.
      */
     private static void clearModCaches() throws ReflectiveOperationException {
         Field modsField = ChooseGameInfo.class.getDeclaredField("Mods");
@@ -463,6 +484,14 @@ public final class StormServerModDirs {
         Field missingField = ChooseGameInfo.class.getDeclaredField("MissingMods");
         missingField.setAccessible(true);
         ((Set<?>) missingField.get(null)).clear();
+        try {
+            Field renamedField = ChooseGameInfo.class.getDeclaredField("RENAMED_MOD_IDS");
+            renamedField.setAccessible(true);
+            ((Map<?, ?>) renamedField.get(null)).clear();
+        } catch (NoSuchFieldException e) {
+
+            // builds before 42.23.0-RC4 have no mod renames
+        }
     }
 
     // test hook: pins and the correction flag are process-global

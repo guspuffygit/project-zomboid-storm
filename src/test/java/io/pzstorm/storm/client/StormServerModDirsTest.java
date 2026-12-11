@@ -101,6 +101,44 @@ class StormServerModDirsTest {
     }
 
     @Test
+    void readsEveryRenamedFromId() throws IOException {
+        Path mod =
+                modDir(
+                        tmp.resolve("1"),
+                        "NewName",
+                        "common",
+                        "name=New",
+                        "id=NewName",
+                        "renamedFromId=OldName",
+                        "renamedFromId= OlderName ");
+        assertEquals(List.of("OldName", "OlderName"), StormServerModDirs.readRenamedFromIds(mod));
+        assertEquals(List.of("NewName"), StormServerModDirs.readModIds(mod));
+    }
+
+    @Test
+    void scanPinsRenamedFromIdsToTheRenamedModsDir() throws IOException {
+        Path item = tmp.resolve("100");
+        Path mod = modDir(item, "NewName", "common", "id=NewName", "renamedFromId=OldName");
+
+        Map<String, String> dirs = StormServerModDirs.scanItems(List.of(item));
+
+        assertEquals(mod.toAbsolutePath().toString(), dirs.get("NewName"));
+        assertEquals(mod.toAbsolutePath().toString(), dirs.get("OldName"));
+    }
+
+    @Test
+    void currentIdBeatsAnotherModsRenamedFromId() throws IOException {
+        Path itemA = tmp.resolve("100");
+        modDir(itemA, "NewName", "common", "id=NewName", "renamedFromId=Shared");
+        Path itemB = tmp.resolve("200");
+        Path shared = modDir(itemB, "Shared", "common", "id=Shared");
+
+        Map<String, String> dirs = StormServerModDirs.scanItems(List.of(itemA, itemB));
+
+        assertEquals(shared.toAbsolutePath().toString(), dirs.get("Shared"));
+    }
+
+    @Test
     void scanMapsEveryModUnderEveryItem() throws IOException {
         Path itemA = tmp.resolve("3650071729");
         Path itemB = tmp.resolve("2392709985");
