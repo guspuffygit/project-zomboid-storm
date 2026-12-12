@@ -108,6 +108,11 @@ public class ServerExtension
         Path cacheDir = buildDir.toPath().resolve("zomboid").toAbsolutePath();
         Files.createDirectories(cacheDir);
 
+        // Storm loads mod jars from <user.home>/Zomboid/mods, so a shared home would load the
+        // developer's own mods into the suite's server.
+        Path isolatedHome = buildDir.toPath().resolve("home").toAbsolutePath();
+        Files.createDirectories(isolatedHome);
+
         // -nosteam makes ZomboidFileSystem.getAllModFolders ignore steam workshop paths, so
         // PZ never sees Storm's mod.info / sandbox-options.txt at the workshop location even
         // though the javaagent loads its classes. Mirror Storm into <cacheDir>/mods/ so the
@@ -135,6 +140,10 @@ public class ServerExtension
         // server kicks any non-admin that sends PlayerConnect before the checksum completes.
         setIniValue(serverIni, "DoLuaChecksum", "false");
 
+        // The startup backup zips mods/ and reads the storm-core-b42-dev symlink as a file.
+        setIniValue(serverIni, "BackupsOnStart", "false");
+        setIniValue(serverIni, "BackupsOnVersionChange", "false");
+
         // Pre-populate Storm sandbox state with a non-default ServerFps so the boot-apply path is
         // observable in /metrics. PZ's SandboxOptions.loadServerLuaFile only writes the keys it
         // finds in the file; unspecified options keep the compiled-in defaults from
@@ -149,6 +158,7 @@ public class ServerExtension
                                 "-DLOG_LEVEL=debug",
                                 "-DSTORM_LOG_DIR=" + stormLogDir,
                                 "-Dstorm.testing=true",
+                                "-Duser.home=" + isolatedHome,
                                 "-Dstorm.http.port=" + TEST_HTTP_PORT,
                                 "-DprometheusPort=" + TEST_PROMETHEUS_PORT,
                                 "-Dstorm.hotreload=true",
