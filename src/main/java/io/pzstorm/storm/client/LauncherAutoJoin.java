@@ -5,6 +5,7 @@ import static io.pzstorm.storm.logging.StormLogger.LOGGER;
 import io.pzstorm.storm.event.core.SubscribeEvent;
 import io.pzstorm.storm.event.lua.OnFETickEvent;
 import io.pzstorm.storm.event.lua.OnMainMenuEnterEvent;
+import io.pzstorm.storm.util.LuaPatchUtils;
 import java.io.IOException;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
@@ -13,7 +14,6 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Properties;
 import org.jetbrains.annotations.Nullable;
-import se.krka.kahlua.luaj.compiler.LuaCompiler;
 import se.krka.kahlua.vm.LuaClosure;
 import zombie.Lua.LuaManager;
 
@@ -158,8 +158,7 @@ public final class LauncherAutoJoin {
     private static String driveConnectPopup(Properties data) {
         try {
             if (driveClosure == null) {
-                driveClosure =
-                        LuaCompiler.loadstring(DRIVE_POPUP_LUA, "storm-autojoin", LuaManager.env);
+                driveClosure = LuaPatchUtils.compile(DRIVE_POPUP_LUA, "storm-autojoin");
             }
             Object[] results =
                     LuaManager.caller.pcall(

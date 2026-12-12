@@ -2,11 +2,11 @@ package io.pzstorm.storm.commands;
 
 import io.pzstorm.storm.lua.StormKahluaTable;
 import io.pzstorm.storm.lua.StormLuaCallFrame;
+import io.pzstorm.storm.util.LuaPatchUtils;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import se.krka.kahlua.luaj.compiler.LuaCompiler;
 import se.krka.kahlua.vm.JavaFunction;
 import se.krka.kahlua.vm.LuaClosure;
 import zombie.Lua.LuaManager;
@@ -162,8 +162,7 @@ public class TestStormLuaCallFrameCommand extends CommandBase {
             LuaManager.env.rawset(fnName, probe);
 
             String code = fnName + "(42, \"100\", \"hello\", {x=7}, true, nil, false, 0)";
-            LuaClosure closure =
-                    LuaCompiler.loadstring(code, "stormtest_callframe", LuaManager.env);
+            LuaClosure closure = LuaPatchUtils.compile(code, "stormtest_callframe");
             Object[] callResults = LuaManager.caller.pcall(LuaManager.thread, closure);
             if (callResults == null || callResults.length < 1) {
                 return "RESULT ERROR pcall_no_results";
