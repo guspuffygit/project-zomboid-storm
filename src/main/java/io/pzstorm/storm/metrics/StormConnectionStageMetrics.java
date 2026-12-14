@@ -10,6 +10,7 @@ import io.prometheus.metrics.core.metrics.Histogram;
 import io.pzstorm.storm.advice.gameserverstalledconnections.StalledConnectionReaper;
 import io.pzstorm.storm.connection.ConnectionStage;
 import io.pzstorm.storm.connection.RakNetConnectionCapConfig;
+import io.pzstorm.storm.connection.StormChecksumGate;
 import io.pzstorm.storm.connection.StormPlayersHandler;
 import java.lang.ref.WeakReference;
 import java.util.Arrays;
@@ -53,6 +54,8 @@ import zombie.network.GameServer;
  *   <li>{@code storm_connection_reap_age_seconds_max} / {@code
  *       storm_connection_reaped_total{stage}} — how close the oldest stalled connection is to
  *       {@code storm_connection_reap_timeout_seconds}, and what the reaper has actually taken.
+ *   <li>{@code storm_checksum_gate_total{outcome}} — every player-connect, by what the 42.23
+ *       checksum gate in {@code GameServer.receivePlayerConnect} did with it.
  * </ul>
  */
 public final class StormConnectionStageMetrics {
@@ -184,6 +187,21 @@ public final class StormConnectionStageMetrics {
                     .labelNames("stage")
                     .register(StormPrometheus.registry());
 
+    private static final Counter CHECKSUM_GATE =
+            Counter.builder()
+                    .name("storm_checksum_gate_total")
+                    .help(
+                            "Player-connect packets by what vanilla's checksum gate did with them."
+                                    + " outcome=\"passed\" had matching totals; \"bypassed\" means"
+                                    + " DoLuaChecksum is off or the role holds BypassLuaChecksum;"
+                                    + " \"no_total\" and \"mismatch\" were kicked with AccessDenied"
+                                    + " invalid-checksum, the first because the server never"
+                                    + " processed a total-checksum packet on the connection, the"
+                                    + " second because a total differed. Each refusal is also"
+                                    + " logged at WARN in storm/main.log with the user name.")
+                    .labelNames("outcome")
+                    .register(StormPrometheus.registry());
+
     private static final Gauge STEAM_ADVERTISED_PLAYERS =
             Gauge.builder()
                     .name("storm_steam_advertised_players")
@@ -247,6 +265,9 @@ public final class StormConnectionStageMetrics {
     private static final CounterDataPoint[] REAPED_BY_STAGE =
             new CounterDataPoint[ConnectionStage.ALL.length];
 
+    private static final CounterDataPoint[] CHECKSUM_GATE_BY_OUTCOME =
+            new CounterDataPoint[StormChecksumGate.OUTCOMES.length];
+
     private static final int[] stageCounts = new int[ConnectionStage.ALL.length];
     private static final long[] stageAgeMaxMs = new long[ConnectionStage.ALL.length];
 
@@ -258,6 +279,9 @@ public final class StormConnectionStageMetrics {
             COUNT_BY_STAGE[i] = CONNECTIONS.labelValues(stage);
             AGE_BY_STAGE[i] = STAGE_AGE_SECONDS_MAX.labelValues(stage);
             REAPED_BY_STAGE[i] = REAPED.labelValues(stage);
+        }
+        for (int i = 0; i < StormChecksumGate.OUTCOMES.length; i++) {
+            CHECKSUM_GATE_BY_OUTCOME[i] = CHECKSUM_GATE.labelValues(StormChecksumGate.OUTCOMES[i]);
         }
         CAP_VANILLA.set(RakNetConnectionCapConfig.VANILLA_CAP);
         CAP_FALLBACK.set(0);
@@ -378,6 +402,16 @@ public final class StormConnectionStageMetrics {
         int index = ConnectionStage.indexOf(stage);
         if (index >= 0) {
             REAPED_BY_STAGE[index].inc();
+        }
+    }
+
+    /** Counts one player-connect by its {@link StormChecksumGate} outcome. */
+    public static void recordChecksumGate(String outcome) {
+        for (int i = 0; i < StormChecksumGate.OUTCOMES.length; i++) {
+            if (StormChecksumGate.OUTCOMES[i].equals(outcome)) {
+                CHECKSUM_GATE_BY_OUTCOME[i].inc();
+                return;
+            }
         }
     }
 

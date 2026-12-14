@@ -38,6 +38,9 @@ import zombie.network.NetChecksum;
  * GameWindow.kickReason} every frame and the game's font draws {@code \n} as line breaks, so
  * re-appending each tick both renders below the error and survives any late overwrite by {@code
  * Comparer.update()}. Every failure degrades to the plain vanilla screen.
+ *
+ * <p>The same tick also explains the kick vanilla's player-connect gate sends, which names no file
+ * and so has nothing for the launcher to repair.
  */
 public final class StormChecksumKickNotice {
 
@@ -82,7 +85,21 @@ public final class StormChecksumKickNotice {
                     + " game is up to date,\nthe server is running an older build: tell the"
                     + " server admin.";
 
+    /** The reason vanilla's player-connect gate kicks with; no translation exists for it. */
+    static final String GATE_KICK_REASON = "invalid-checksum";
+
+    /** First line of the gate notice; doubles as the already-appended marker. */
+    private static final String NOTICE_GATE_HEAD =
+            "The server holds no accepted file check for this connection, so it refused to spawn"
+                    + " your character.";
+
+    private static final String NOTICE_GATE_UNKNOWN =
+            "Quit to desktop and press Join in the Storm Launcher. If it happens again, send"
+                    + " the server admin\nyour Storm log (Zomboid/Logs/storm/main.log) - the"
+                    + " server's own log names the cause.";
+
     private static boolean handled;
+    private static boolean gateHandled;
     private static boolean recorded;
     private static boolean gameFile;
     private static boolean warnedFailure;
@@ -94,6 +111,7 @@ public final class StormChecksumKickNotice {
         try {
             if (NetChecksum.comparer.state != NetChecksum.Comparer.State.Failed) {
                 handled = false;
+                noteGateKick();
                 return;
             }
             Parsed parsed = parse(NetChecksum.comparer.error);
@@ -120,6 +138,50 @@ public final class StormChecksumKickNotice {
                 LOGGER.warn("Checksum kick notice failed", t);
             }
         }
+    }
+
+    /**
+     * 42.23.0 kicks at player-connect with a bare {@code AccessDenied invalid-checksum} when the
+     * server's checksum state for the connection is not {@code Done}. The comparer is not {@code
+     * Failed} then, so nothing on screen says what went wrong. This appends the cause {@link
+     * StormChecksumGuard} recorded, or the next step when it recorded none.
+     */
+    private static void noteGateKick() {
+        String reason = GameWindow.kickReason;
+        if (reason == null || !reason.contains(GATE_KICK_REASON)) {
+            gateHandled = false;
+            return;
+        }
+        String cause = StormChecksumGuard.refusal();
+        if (!gateHandled) {
+            gateHandled = true;
+            boolean fastPath = StormFastResetLua.lastResetWasFast();
+            if (fastPath) {
+                StormJoinChecksumCache.invalidate();
+            }
+            LOGGER.error(
+                    "Kicked at player-connect by the server's checksum gate: comparerState={}"
+                            + " groupWalk={} checksumValid={} fastPath={} tcp={} knownCause={}",
+                    NetChecksum.comparer.state,
+                    NetChecksum.comparer.currentIndex != StormChecksumGuard.NO_GROUP_WALK,
+                    GameClient.checksumValid,
+                    fastPath,
+                    StormTcpChannel.isEstablished(),
+                    cause != null);
+        }
+        GameWindow.kickReason = withGateNotice(reason, cause);
+    }
+
+    /** {@code reason} with the gate notice appended, unchanged when it already carries it. */
+    static String withGateNotice(String reason, @Nullable String cause) {
+        if (reason.contains(NOTICE_GATE_HEAD)) {
+            return reason;
+        }
+        return reason
+                + "\n\n"
+                + NOTICE_GATE_HEAD
+                + "\n"
+                + (cause != null ? cause : NOTICE_GATE_UNKNOWN);
     }
 
     /** {@code reason} with the notice appended, unchanged when it already carries it. */

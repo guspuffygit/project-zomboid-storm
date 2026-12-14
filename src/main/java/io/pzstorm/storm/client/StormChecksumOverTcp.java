@@ -35,6 +35,8 @@ public final class StormChecksumOverTcp {
     /** Groups of 20 files in batches of 10; a few hundred rounds covers any mod list. */
     static final int MAX_ROUNDS = 512;
 
+    private static volatile @Nullable StormChecksumGuard.TotalReply lastTotals;
+
     private StormChecksumOverTcp() {}
 
     /** From {@code NetChecksum.Comparer.beginCompare()} on the loader thread. */
@@ -72,9 +74,53 @@ public final class StormChecksumOverTcp {
             JoinTimeline.mark("storm tcp: checksum failed, UDP fallback");
             LOGGER.info("Checksum over TCP failed ({}); falling back to UDP", t.toString());
             comparer.state = NetChecksum.Comparer.State.Init;
-            comparer.currentIndex = 0;
+            comparer.currentIndex = StormChecksumGuard.NO_GROUP_WALK;
             comparer.error = null;
+            lastTotals = null;
             return false;
+        }
+    }
+
+    /** The server's reply to the totals in the current comparison, when it came over TCP. */
+    static @Nullable StormChecksumGuard.TotalReply lastTotals() {
+        return lastTotals;
+    }
+
+    static void clearLastTotals() {
+        lastTotals = null;
+    }
+
+    /**
+     * Sends the three totals once more, outside the comparer's state machine, for a connection the
+     * server holds no checksum for. Returns the server's reply, or {@code null} when the round trip
+     * did not complete. The packet leaves over UDP when the divert cannot capture it; the comparer
+     * then stays in {@code SentTotalChecksum} and vanilla's handler takes the reply.
+     */
+    static @Nullable StormChecksumGuard.TotalReply resendTotals() {
+        UdpConnection connection = GameClient.connection;
+        if (!StormTcpChannel.isEstablished() || connection == null) {
+            return null;
+        }
+        NetChecksum.Comparer comparer = NetChecksum.comparer;
+        NetChecksum.Comparer.State before = comparer.state;
+        try (StormPacketDivert.Scope scope =
+                StormPacketDivert.open(connection, PacketTypes.PacketType.Checksum)) {
+            ChecksumPacket.sendTotalChecksum();
+            byte[] request = scope.takeOne();
+            if (request == null) {
+                return null;
+            }
+            comparer.state = before;
+            StormChecksumGuard.TotalReply reply =
+                    StormChecksumGuard.TotalReply.decode(post(request));
+            if (reply != null) {
+                lastTotals = reply;
+            }
+            return reply;
+        } catch (Throwable t) {
+            comparer.state = before;
+            LOGGER.info("Checksum total resend failed ({})", t.toString());
+            return null;
         }
     }
 
@@ -128,6 +174,10 @@ public final class StormChecksumOverTcp {
     }
 
     private static void applyReply(byte[] reply, UdpConnection connection) {
+        StormChecksumGuard.TotalReply totals = StormChecksumGuard.TotalReply.decode(reply);
+        if (totals != null) {
+            lastTotals = totals;
+        }
         new ChecksumPacket().parse(new ByteBufferReader(ByteBuffer.wrap(reply)), connection);
     }
 }

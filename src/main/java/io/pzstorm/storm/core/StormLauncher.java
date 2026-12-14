@@ -253,6 +253,17 @@ public class StormLauncher {
                 }
 
                 try {
+                    Class<?> checksumGuard =
+                            classLoader.loadClass("io.pzstorm.storm.client.StormChecksumGuard");
+                    eventDispatcher
+                            .getDeclaredMethod("registerEventHandler", Class.class)
+                            .invoke(null, checksumGuard);
+                } catch (Throwable t) {
+                    // pre-spawn checksum verification; never take the client down
+                    LOGGER.error("Failed to register checksum guard", t);
+                }
+
+                try {
                     // records a server checksum kick for the launcher's auto-repair and tells
                     // the player, below the vanilla error, what happens next
                     Class<?> kickNotice =

@@ -297,6 +297,24 @@ enables Storm-core client Java features:
   they never handshake. See [Game-Port TCP World
   Loading](game-port-tcp-loading.md) for the session model, the diverted
   stages, the fail-soft rules and measured mass-join scaling.
+- **The 42.23 `invalid-checksum` kick is caught before the world load and
+  explained** — 42.23.0 added a gate to `GameServer.receivePlayerConnect`
+  that kicks with `AccessDenied invalid-checksum` unless the server recorded
+  a matching checksum for the connection. Vanilla runs the gate after the
+  full load and the kick names no cause. Storm clients now ask the server
+  for its verdict (`GET /storm/game/checksum/state`) when the checksum step
+  reports success and again directly before the spawn. A mismatch stops the
+  join at the checksum step with the kinds of file that differ, a total the
+  server never received is sent again over TCP, and a kick that still
+  arrives gets a notice on the kick screen. A checksum failure on a fast
+  ResetLua join no longer names an unrelated file; it turns the fast path
+  off for the next join, which then names the real one. The server counts
+  every player-connect by gate outcome (`storm_checksum_gate_total`) and
+  logs each refusal with its cause. New client advice on
+  `NetChecksum.Comparer.update()` in the existing `ChecksumOverTcpPatch`;
+  any failure in it is logged and the vanilla flow continues. Re-validate on
+  a PZ update with the surface list in [Game-Port TCP World
+  Loading](game-port-tcp-loading.md).
 - **Locally enabled translation mods no longer break the join checksum** —
   when a client connects, vanilla `ZomboidFileSystem.loadMods` loads the
   player's own enabled "translation mods" (mods with no files outside

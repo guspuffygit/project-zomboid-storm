@@ -31,9 +31,10 @@ import zombie.scripting.ScriptManager;
  * vanilla-path join — valid exactly as long as the fingerprint (game version, mod list, workshop
  * timestamps) matches.
  *
- * <p>The cache is written after every successful multiplayer load ({@code OnGameStart} — by then
- * the server has accepted this client's checksums), and read during fast-path election. All I/O
- * failures degrade to "no cache", which just means the vanilla path runs.
+ * <p>The cache is written after every successful multiplayer load ({@code OnGameStart}, unless
+ * {@link StormChecksumGuard} learned the server does not accept this client's checksums), and read
+ * during fast-path election. All I/O failures degrade to "no cache", which just means the vanilla
+ * path runs.
  */
 public final class StormJoinChecksumCache {
 
@@ -67,12 +68,12 @@ public final class StormJoinChecksumCache {
      * After a completed multiplayer load the server has accepted this client's checksums, so the
      * script total {@code ScriptManager} computed for the current content is proven good — record
      * it under the launcher's fingerprint for the next join's fast path. No-op outside a
-     * launcher-started MP client.
+     * launcher-started MP client, and when the pre-spawn check says the server will refuse.
      */
     @SubscribeEvent
     public static void onGameStart(OnGameStartEvent event) {
         try {
-            if (!GameClient.client) {
+            if (!GameClient.client || StormChecksumGuard.checkBeforeSpawn() != null) {
                 return;
             }
             String fingerprint = StormJoinPrewarm.fingerprint();
@@ -103,6 +104,25 @@ public final class StormJoinChecksumCache {
             cached.store(writer, "Storm join fast-path cache; safe to delete");
         }
         LOGGER.info("Join checksum cache recorded for fingerprint {}", fingerprint);
+    }
+
+    /**
+     * Drops the cache so the next join takes the vanilla reload. Called when a fast-path join
+     * failed its checksum, because only the full reload builds the script file groups the server
+     * needs to name the differing file.
+     */
+    public static void invalidate() {
+        Path file = cacheFile();
+        if (file == null) {
+            return;
+        }
+        try {
+            if (Files.deleteIfExists(file)) {
+                LOGGER.info("Join checksum cache dropped; the next join reloads in full");
+            }
+        } catch (IOException e) {
+            LOGGER.warn("Could not drop join checksum cache {}: {}", file, e.toString());
+        }
     }
 
     private static @Nullable Path cacheFile() {
