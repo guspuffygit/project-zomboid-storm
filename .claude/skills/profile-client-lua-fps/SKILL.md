@@ -158,7 +158,7 @@ The pieces:
 - `Coroutine.callFrameStack` (private `LuaCallFrame[]`) — reflection required.
 - `Coroutine.callFrameTop` (private `int`).
 - `LuaCallFrame.closure` — the `LuaClosure` (public). `null` means it's a Java call frame; check `.javaFunction`.
-- `LuaClosure.prototype.name` + `.prototype.filename` — the function name and source file. `filename` in the client is a full workshop path like `.../mods/Talis New Music/42/media/lua/client/main/NMClientMain.lua`, which is what identifies the owning mod.
+- `LuaClosure.prototype.name` + `.prototype.origin.filename()` — the function name and source file. `ChunkOrigin` also carries `file()` (basename) and `modId()`. `filename()` in the client is a full workshop path like `.../mods/Talis New Music/42/media/lua/client/main/NMClientMain.lua`, which is what identifies the owning mod.
 
 Sample the deepest frame (leaf = the actually-running function) and the root frame (frame 0 = the outermost registered callback):
 
@@ -212,7 +212,7 @@ public class EvalScript {
         if (f == null) return null;
         LuaClosure c = f.closure;
         if (c == null) return f.javaFunction == null ? null : "[java] " + f.javaFunction;
-        String fn = c.prototype.filename;
+        String fn = c.prototype.origin.filename();
         if (fn != null) {
             int idx = Math.max(fn.lastIndexOf('/'), fn.lastIndexOf('\\'));
             fn = idx >= 0 ? fn.substring(idx + 1) : fn;
@@ -233,7 +233,7 @@ Interpreting the output:
 - **ROOT %** — attribution to the outer event callback. This is what tells you which mod's `onTick`/`render`/`prerender` is dominating. A single closure at >30% is usually the answer.
 - **LEAF %** — the specific hot function. Often deeper than the root (e.g. `render` → `some helper` → `addSquareCandidates`).
 - `luaActive` at ~90% + one root dominating = a Lua-registered event handler is the whole problem. Move to Step 4.
-- The full workshop path is on the closure's `prototype.filename` (only the basename is printed in the report). Grep the full path once you've picked a suspect to find the mod's workshop ID: `find $STEAM/steamapps/workshop/content/108600 -path '*<basename>*'`.
+- The full workshop path is on the closure's `prototype.origin.filename()` (only the basename is printed in the report). Grep the full path once you've picked a suspect to find the mod's workshop ID: `find $STEAM/steamapps/workshop/content/108600 -path '*<basename>*'`.
 
 ## Step 3: inventory the hot event registrations (optional)
 
@@ -262,7 +262,7 @@ public class EvalScript {
             sb.append("== ").append(name).append("  (").append(e.callbacks.size()).append(")\n");
             for (LuaClosure c : e.callbacks)
                 sb.append("   ").append(c.prototype.name)
-                  .append("  <-  ").append(c.prototype.filename).append("\n");
+                  .append("  <-  ").append(c.prototype.origin.filename()).append("\n");
         }
         return sb.toString();
     }
@@ -294,7 +294,7 @@ public class EvalScript {
         Event ev = map.get("OnTick");                 // ← the event name
         LuaClosure found = null;
         for (LuaClosure c : ev.callbacks) {
-            String fn = c.prototype.filename;
+            String fn = c.prototype.origin.filename();
             if (fn != null && fn.contains("<mod-id-or-file-fragment>")) { found = c; break; }
         }
         if (found == null) return "target closure not found";
@@ -361,7 +361,7 @@ Use a distinct property key per sampler if you're running more than one, otherwi
 - **Statics don't persist.** Each `/eval` gets a fresh `ClassLoader`. Cross-eval state goes through `System.setProperty` or `LuaManager.env.rawset` — never a `static` field.
 - **`Coroutine.callFrameStack` / `callFrameTop` are private.** Reflection with `setAccessible(true)`. `LuaCallFrame.closure` and `LuaClosure.prototype` are public.
 - **`LuaManager.thread` is the field, not `KahluaThread.thread`.** There's no static self-reference on `KahluaThread`.
-- **The `prototype.filename` on a mod file is the full workshop path** on Windows (e.g. `E:/SteamLibrary/steamapps/workshop/content/108600/<id>/mods/<name>/…`). The workshop ID between `content/108600/` and `/mods/` is the mod's Steam ID — the fastest way to identify what to blame.
+- **The `prototype.origin.filename()` on a mod file is the full workshop path** on Windows (e.g. `E:/SteamLibrary/steamapps/workshop/content/108600/<id>/mods/<name>/…`). The workshop ID between `content/108600/` and `/mods/` is the mod's Steam ID — the fastest way to identify what to blame.
 - **Sample interval.** `Thread.sleep(2)` gives ~500 samples/sec. That's enough resolution for hot paths in 6–8s; go longer if the distribution is flat.
 - **The sampler thread is a daemon.** Don't rely on it running past its own `end` deadline — its only job is to write the property before it exits.
 

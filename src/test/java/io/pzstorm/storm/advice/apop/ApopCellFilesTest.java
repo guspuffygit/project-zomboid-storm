@@ -19,7 +19,6 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import zombie.characters.animals.VirtualAnimal;
-import zombie.core.random.RandStandard;
 
 /**
  * Drives the apop save and load-sizing paths with a stand-in cell whose {@code save(ByteBuffer)}
@@ -189,7 +188,6 @@ class ApopCellFilesTest implements UnitTest {
     }
 
     private static VirtualAnimal group() {
-        RandStandard.INSTANCE.init();
         return new VirtualAnimal();
     }
 }

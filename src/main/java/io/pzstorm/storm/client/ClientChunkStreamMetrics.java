@@ -218,8 +218,9 @@ public final class ClientChunkStreamMetrics {
             Counter.builder()
                     .name("storm_client_packet_suppressed_total")
                     .help(
-                            "Outgoing packets the client dropped for exceeding"
-                                    + " MaxPacketsPerSecond, by packet type. PacketType.send calls"
+                            "Outgoing packets the client dropped for exceeding the packet"
+                                    + " type's rate limit (its own limit, or MaxPacketsPerSecond),"
+                                    + " by packet type. PacketType.send calls"
                                     + " cancelPacket() and returns normally, so the caller has no way"
                                     + " to know: WorldStreamer.updateMain has already moved the"
                                     + " requests into sentRequests by then, and the client goes on"
@@ -539,7 +540,7 @@ public final class ClientChunkStreamMetrics {
 
     /**
      * Called from {@link io.pzstorm.storm.advice.chunkstream.PacketLimitAdvice} when the client
-     * drops an outgoing packet for exceeding {@code MaxPacketsPerSecond}.
+     * drops an outgoing packet for exceeding the packet type's rate limit.
      *
      * <p>Not gated on {@link #failed}: that latch belongs to the reflective sampler, and a
      * reflection failure there says nothing about whether this counter still works.

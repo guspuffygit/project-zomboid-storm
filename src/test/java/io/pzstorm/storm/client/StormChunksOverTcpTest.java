@@ -104,6 +104,39 @@ class StormChunksOverTcpTest implements UnitTest {
     }
 
     @Test
+    void chunkThatStaysUnreadyGoesToUdpWithoutBreakingTheSession() throws Exception {
+        AtomicInteger calls = new AtomicInteger();
+        StormChunksOverTcp.process(
+                batch(0, 2),
+                SESSION,
+                (sub, retries, outstanding) -> {
+                    calls.incrementAndGet();
+                    for (Staged request : sub) {
+                        if (request.requestNumber() == 0) {
+                            outstanding.remove(0);
+                        } else {
+                            StormChunksOverTcp.retry(SESSION, request, retries, outstanding);
+                        }
+                    }
+                });
+
+        assertEquals(3, calls.get());
+        List<Staged> resent = StormChunksOverTcp.drainResendQueue(SESSION);
+        assertEquals(List.of(1), numbers(resent));
+        assertEquals(1001L, resent.get(0).crc());
+
+        AtomicInteger later = new AtomicInteger();
+        StormChunksOverTcp.process(
+                batch(5, 1),
+                SESSION,
+                (sub, retries, outstanding) -> {
+                    later.incrementAndGet();
+                    outstanding.clear();
+                });
+        assertEquals(1, later.get(), "the session must stay on TCP");
+    }
+
+    @Test
     void fullyAnsweredBatchLeavesNothingToResend() throws Exception {
         StormChunksOverTcp.process(
                 batch(0, 25),

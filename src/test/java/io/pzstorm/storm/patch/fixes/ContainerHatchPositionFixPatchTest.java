@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.pzstorm.storm.UnitTest;
 import java.io.InputStream;
+import java.lang.reflect.Field;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Set;
 import net.bytebuddy.jar.asm.ClassReader;
@@ -14,6 +16,9 @@ import net.bytebuddy.jar.asm.ClassVisitor;
 import net.bytebuddy.jar.asm.MethodVisitor;
 import net.bytebuddy.jar.asm.Opcodes;
 import org.junit.jupiter.api.Test;
+import sun.misc.Unsafe;
+import zombie.inventory.types.Food;
+import zombie.iso.objects.IsoHutch;
 
 /**
  * Verifies that {@link ContainerHatchPositionFixPatch} weaves both halves of the container-hatch
@@ -44,10 +49,45 @@ class ContainerHatchPositionFixPatchTest implements UnitTest {
         assertTrue(
                 woven.contains("ensureContainerHatchPosition"),
                 "Patched checkEggHatch must repair positions on exit");
+        assertTrue(
+                woven.contains("removeHatchedHutchEgg"),
+                "Patched checkEggHatch must remove a hatched nest box egg on exit");
         assertEquals(
                 0,
                 helperCalls(transformed, "update", null).size(),
                 "Advice must not leak into Food.update");
+    }
+
+    @Test
+    void hatchedEggLeavesItsNestBox() throws Exception {
+        IsoHutch hutch = allocate(IsoHutch.class);
+        IsoHutch.NestBox first = new IsoHutch.NestBox(0);
+        IsoHutch.NestBox second = new IsoHutch.NestBox(1);
+        HashMap<Integer, IsoHutch.NestBox> boxes = new HashMap<>();
+        boxes.put(0, first);
+        boxes.put(1, second);
+        Field nestBoxes = IsoHutch.class.getDeclaredField("nestBoxes");
+        nestBoxes.setAccessible(true);
+        nestBoxes.set(hutch, boxes);
+        Food sibling = allocate(Food.class);
+        Food egg = allocate(Food.class);
+        first.addEgg(sibling);
+        second.addEgg(egg);
+
+        CoopHatchPositionFix.removeHatchedHutchEgg(egg, hutch, false);
+        assertEquals(1, second.getEggsNb(), "an egg that did not hatch stays");
+        CoopHatchPositionFix.removeHatchedHutchEgg(egg, null, true);
+        assertEquals(1, second.getEggsNb(), "a hatch outside a hutch touches no nest box");
+
+        CoopHatchPositionFix.removeHatchedHutchEgg(egg, hutch, true);
+        assertEquals(0, second.getEggsNb());
+        assertEquals(1, first.getEggsNb(), "other eggs stay");
+    }
+
+    private static <T> T allocate(Class<T> type) throws Exception {
+        Field f = Unsafe.class.getDeclaredField("theUnsafe");
+        f.setAccessible(true);
+        return type.cast(((Unsafe) f.get(null)).allocateInstance(type));
     }
 
     @Test

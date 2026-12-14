@@ -2,11 +2,10 @@ package io.pzstorm.storm.event.core;
 
 import static io.pzstorm.storm.logging.StormLogger.LOGGER;
 
+import io.pzstorm.storm.util.LuaPatchUtils;
 import java.io.IOException;
-import se.krka.kahlua.luaj.compiler.LuaCompiler;
 import zombie.Lua.Event;
 import zombie.Lua.LuaEventManager;
-import zombie.Lua.LuaManager;
 
 /**
  * This class represents an in-game event dispatched to Lua mods. Lua events are handled by {@link
@@ -36,7 +35,7 @@ public interface LuaEvent extends ZomboidEvent {
         if (event.callbacks.isEmpty()) {
             try {
                 LOGGER.debug("Registering callback: {}", getName());
-                event.callbacks.add(LuaCompiler.loadstring("", "console", LuaManager.env));
+                event.callbacks.add(LuaPatchUtils.compile("", "console"));
             } catch (IOException e) {
                 throw new RuntimeException(e);
             }

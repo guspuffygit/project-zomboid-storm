@@ -31,6 +31,11 @@ import net.bytebuddy.pool.TypePool;
  * position comes from {@code ItemContainer.getSquare()}, which already walks nested bags, vehicle
  * parts and parent objects.
  *
+ * <h2>Hatched nest box eggs</h2>
+ *
+ * <p>The same exit advice removes an egg that hatched inside a hutch, which vanilla leaves in the
+ * nest box to hatch again. See {@link CoopHatchPositionFix#removeHatchedHutchEgg}.
+ *
  * <h2>Registration</h2>
  *
  * <p>Gated server-only in {@code StormClassTransformers}, next to {@link

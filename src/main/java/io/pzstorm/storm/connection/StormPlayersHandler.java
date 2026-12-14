@@ -5,7 +5,7 @@ import static io.pzstorm.storm.logging.StormLogger.LOGGER;
 import io.pzstorm.storm.connection.commands.StormPlayersHelloCommand;
 import io.pzstorm.storm.connection.commands.StormPlayersRequestCommand;
 import io.pzstorm.storm.event.core.OnClientCommand;
-import java.util.ArrayList;
+import java.util.List;
 import org.jetbrains.annotations.Nullable;
 import se.krka.kahlua.vm.KahluaTable;
 import zombie.Lua.LuaManager;
@@ -76,7 +76,7 @@ public final class StormPlayersHandler {
     /** {@code { [username] = version }} for every online player the server knows runs Storm. */
     static KahluaTable buildVersionTable() {
         KahluaTable table = LuaManager.platform.newTable();
-        ArrayList<IsoPlayer> players = GameServer.getPlayers();
+        List<IsoPlayer> players = GameServer.getPlayers();
         for (IsoPlayer online : players) {
             String username = online.getUsername();
             if (username == null) {

@@ -18,8 +18,8 @@ import zombie.core.GameVersion;
  * transformers register, and a class loaded by then takes no mod patch.
  *
  * <p>PZ-update re-validation: {@code Core.gameVersion} still a static field assigned from {@code
- * new GameVersion(major, minor, ...)} with int constants. Any other shape falls back to {@code
- * Core.getInstance()}, which loads the class early.
+ * new GameVersion(major, minor, patch, suffix)} with int constants and a string suffix. Any other
+ * shape falls back to {@code Core.getInstance()}, which loads the class early.
  */
 final class GameVersionReader {
 
@@ -68,8 +68,9 @@ final class GameVersionReader {
 
     private static final class Initializer extends MethodVisitor {
 
-        private final int[] ints = new int[2];
+        private final int[] ints = new int[3];
         private int count;
+        private String suffix = "";
         private @Nullable GameVersion found;
 
         Initializer() {
@@ -80,6 +81,7 @@ final class GameVersionReader {
         public void visitTypeInsn(int opcode, String type) {
             if (opcode == Opcodes.NEW && type.equals(VERSION)) {
                 count = 0;
+                suffix = "";
             }
         }
 
@@ -103,7 +105,16 @@ final class GameVersionReader {
                     && owner.equals(CORE)
                     && name.equals(FIELD)
                     && count >= ints.length) {
-                found = new GameVersion(ints[0], ints[1], "");
+                found = new GameVersion(ints[0], ints[1], ints[2], suffix);
+            }
+        }
+
+        @Override
+        public void visitLdcInsn(Object value) {
+            if (value instanceof String s) {
+                suffix = s;
+            } else if (value instanceof Integer i) {
+                add(i);
             }
         }
 

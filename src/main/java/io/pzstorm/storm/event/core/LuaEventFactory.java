@@ -34,17 +34,20 @@ public class LuaEventFactory {
     @Unmodifiable private static final Map<String, Class<? extends LuaEvent>> EVENT_CLASSES;
 
     /**
-     * Events whose Project Zomboid name itself ends in {@code Event}, so the suffix {@link
-     * #getEventName} strips is part of the real name rather than Storm's class-naming convention.
-     * Without an entry here the class registers under a name {@code LuaEventManager} never triggers
-     * and its handlers silently never fire.
+     * Events whose Project Zomboid name differs from the class name {@link #getEventName} strips
+     * the {@code Event} suffix from, either because the real name ends in {@code Event} or because
+     * Project Zomboid renamed the event and the class name stays as mod API. Without an entry here
+     * the class registers under a name {@code LuaEventManager} never triggers and its handlers
+     * silently never fire.
      */
     @Unmodifiable
     private static final Map<Class<? extends LuaEvent>, String> EXPLICIT_EVENT_NAMES =
             Map.of(
                     OnThunderEvent.class, "OnThunderEvent",
                     OnTriggerNPCEvent.class, "OnTriggerNPCEvent",
-                    OnMultiTriggerNPCEvent.class, "OnMultiTriggerNPCEvent");
+                    OnMultiTriggerNPCEvent.class, "OnMultiTriggerNPCEvent",
+                    OnDoTileBuilding2Event.class, "OnDoTileBuilding_Keyboard",
+                    OnDoTileBuilding3Event.class, "OnDoTileBuilding_Joypad");
 
     static {
         Map<Class<? extends LuaEvent>, CachedConstructor[]> eventConstructors = new HashMap<>();
@@ -58,10 +61,8 @@ public class LuaEventFactory {
                 (Class<? extends LuaEvent>[])
                         new Class[] {
                             OnGameBootEvent.class,
-                            OnPreGameStartEvent.class,
                             OnTickEvent.class,
                             OnTickEvenPausedEvent.class,
-                            OnRenderUpdateEvent.class,
                             OnFETickEvent.class,
                             OnGameStartEvent.class,
                             OnPreUIDrawEvent.class,
@@ -70,13 +71,11 @@ public class LuaEventFactory {
                             OnKeyStartPressedEvent.class,
                             OnKeyPressedEvent.class,
                             OnObjectCollideEvent.class,
-                            OnNPCSurvivorUpdateEvent.class,
                             OnPlayerUpdateEvent.class,
                             OnZombieUpdateEvent.class,
                             OnTriggerNPCEvent.class,
                             OnMultiTriggerNPCEvent.class,
                             OnLoadMapZonesEvent.class,
-                            OnAddBuildingEvent.class,
                             OnCreateLivingCharacterEvent.class,
                             OnChallengeQueryEvent.class,
                             OnFillInventoryObjectContextMenuEvent.class,
@@ -84,7 +83,6 @@ public class LuaEventFactory {
                             OnFillWorldObjectContextMenuEvent.class,
                             OnPreFillWorldObjectContextMenuEvent.class,
                             OnRefreshInventoryWindowContainersEvent.class,
-                            OnMakeItemEvent.class,
                             OnJoypadActivateEvent.class,
                             OnWeaponHitCharacterEvent.class,
                             OnWeaponSwingEvent.class,
@@ -92,14 +90,10 @@ public class LuaEventFactory {
                             OnWeaponHitXpEvent.class,
                             OnWeaponSwingHitPointEvent.class,
                             OnPlayerAttackFinishedEvent.class,
-                            OnLoginStateEvent.class,
-                            OnLoginStateSuccessEvent.class,
-                            OnCharacterCreateStatsEvent.class,
                             OnObjectLeftMouseButtonDownEvent.class,
                             OnObjectLeftMouseButtonUpEvent.class,
                             OnObjectRightMouseButtonDownEvent.class,
                             OnObjectRightMouseButtonUpEvent.class,
-                            OnDoTileBuildingEvent.class,
                             OnDoTileBuilding2Event.class,
                             OnDoTileBuilding3Event.class,
                             OnConnectFailedEvent.class,
@@ -112,22 +106,13 @@ public class LuaEventFactory {
                             OnMouseUpEvent.class,
                             OnRightMouseDownEvent.class,
                             OnRightMouseUpEvent.class,
-                            OnNewSurvivorGroupEvent.class,
-                            OnPlayerSetSafehouseEvent.class,
                             OnLoadEvent.class,
                             AddXPEvent.class,
                             LevelPerkEvent.class,
                             OnSaveEvent.class,
                             OnMainMenuEnterEvent.class,
                             OnPreMapLoadEvent.class,
-                            OnPostFloorSquareDrawEvent.class,
-                            OnPostFloorLayerDrawEvent.class,
-                            OnPostTilesSquareDrawEvent.class,
-                            OnPostTileDrawEvent.class,
-                            OnPostWallSquareDrawEvent.class,
-                            OnPostCharactersSquareDrawEvent.class,
                             OnCreateUIEvent.class,
-                            OnMapLoadCreateIsoObjectEvent.class,
                             OnCreateSurvivorEvent.class,
                             OnCreatePlayerEvent.class,
                             OnPlayerDeathEvent.class,
@@ -136,7 +121,6 @@ public class LuaEventFactory {
                             OnDeathEvent.class,
                             OnAnimalDeathEvent.class,
                             OnZombieDeathEvent.class,
-                            OnCharacterMeetEvent.class,
                             OnSpawnRegionsLoadedEvent.class,
                             OnPostMapLoadEvent.class,
                             OnAIStateExecuteEvent.class,
@@ -146,8 +130,6 @@ public class LuaEventFactory {
                             OnPlayerMoveEvent.class,
                             OnInitWorldEvent.class,
                             OnNewGameEvent.class,
-                            OnIsoThumpableLoadEvent.class,
-                            OnIsoThumpableSaveEvent.class,
                             ReuseGridsquareEvent.class,
                             LoadGridsquareEvent.class,
                             LoadChunkEvent.class,
@@ -155,12 +137,9 @@ public class LuaEventFactory {
                             EveryTenMinutesEvent.class,
                             EveryDaysEvent.class,
                             EveryHoursEvent.class,
-                            OnDuskEvent.class,
-                            OnDawnEvent.class,
                             OnEquipPrimaryEvent.class,
                             OnEquipSecondaryEvent.class,
                             OnClothingUpdatedEvent.class,
-                            OnRainStartEvent.class,
                             OnRainStopEvent.class,
                             OnAmbientSoundEvent.class,
                             OnResetLuaEvent.class,
@@ -168,7 +147,6 @@ public class LuaEventFactory {
                             OnSeeNewRoomEvent.class,
                             OnNewFireEvent.class,
                             OnFillContainerEvent.class,
-                            OnChangeWeatherEvent.class,
                             OnRenderTickEvent.class,
                             OnJoypadActivateUIEvent.class,
                             OnDestroyIsoThumpableEvent.class,
@@ -184,7 +162,6 @@ public class LuaEventFactory {
                             OnGameTimeLoadedEvent.class,
                             OnCGlobalObjectSystemInitEvent.class,
                             OnSGlobalObjectSystemInitEvent.class,
-                            OnWorldMessageEvent.class,
                             OnKeyKeepPressedEvent.class,
                             SendCustomModDataEvent.class,
                             ServerPingedEvent.class,
@@ -199,7 +176,6 @@ public class LuaEventFactory {
                             OnCustomUIKeyPressedEvent.class,
                             OnCustomUIKeyReleasedEvent.class,
                             OnDeviceTextEvent.class,
-                            OnRadioInteractionEvent.class,
                             OnLoadRadioScriptsEvent.class,
                             OnAcceptInviteEvent.class,
                             OnCoopServerMessageEvent.class,
@@ -246,7 +222,6 @@ public class LuaEventFactory {
                             OnPressReloadButtonEvent.class,
                             OnPressRackButtonEvent.class,
                             OnHitZombieEvent.class,
-                            OnBeingHitByZombieEvent.class,
                             OnSendMessageToChatEvent.class,
                             OnAuthAttemptEvent.class
                         };

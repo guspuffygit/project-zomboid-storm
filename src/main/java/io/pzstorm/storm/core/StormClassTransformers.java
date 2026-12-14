@@ -12,7 +12,6 @@ import io.pzstorm.storm.patch.client.CombatManagerBallisticsNullGuardPatch;
 import io.pzstorm.storm.patch.client.CoreResetLuaPatch;
 import io.pzstorm.storm.patch.client.FarBuildingRelightSkipPatch;
 import io.pzstorm.storm.patch.client.GameClientStartClientRetryPatch;
-import io.pzstorm.storm.patch.client.ImageDataCreateSteamAvatarLeakPatch;
 import io.pzstorm.storm.patch.client.IsoBulletTracerEffectsConfigNullGuardPatch;
 import io.pzstorm.storm.patch.client.IsoFallingClothingDropNullGuardPatch;
 import io.pzstorm.storm.patch.client.IsoObjectAdminSeeAllTargetAlphaPatch;
@@ -27,7 +26,6 @@ import io.pzstorm.storm.patch.client.PlayerDataRequestBackoffPatch;
 import io.pzstorm.storm.patch.client.PlayerProfileOverTcpPatch;
 import io.pzstorm.storm.patch.client.RequestDataOverTcpPatch;
 import io.pzstorm.storm.patch.client.TextureLoadRememberFlagsPatch;
-import io.pzstorm.storm.patch.client.VehicleChunkRehomePatch;
 import io.pzstorm.storm.patch.client.VehicleModelAttachRetryPatch;
 import io.pzstorm.storm.patch.client.VehicleRequestMergeFlagsPatch;
 import io.pzstorm.storm.patch.client.VehicleTowConstraintSnapPatch;
@@ -62,7 +60,6 @@ import io.pzstorm.storm.patch.fixes.AnimalSyncRequestQueuePatch;
 import io.pzstorm.storm.patch.fixes.AnimalTrailerGrowReleasePatch;
 import io.pzstorm.storm.patch.fixes.AnimalWaterSourceFailoverPatch;
 import io.pzstorm.storm.patch.fixes.AnimalZoneContainmentPatch;
-import io.pzstorm.storm.patch.fixes.AnimalZoneMetaCatchUpPatch;
 import io.pzstorm.storm.patch.fixes.AnimationSetLockPatch;
 import io.pzstorm.storm.patch.fixes.AssetManagerSyncPatch;
 import io.pzstorm.storm.patch.fixes.BaseVehicleSavePatch;
@@ -294,8 +291,8 @@ import io.pzstorm.storm.patch.performance.NetworkZombiePackerPostUpdatePatch;
 import io.pzstorm.storm.patch.performance.ObjectIDManagerCheckSaveDataPatch;
 import io.pzstorm.storm.patch.performance.ObjectRenderEffectsUpdateStaticPatch;
 import io.pzstorm.storm.patch.performance.PacketLimitMetricsPatch;
+import io.pzstorm.storm.patch.performance.PacketRateBypassPatch;
 import io.pzstorm.storm.patch.performance.PacketValidatorUpdatePatch;
-import io.pzstorm.storm.patch.performance.PacketsCacheLimitBypassPatch;
 import io.pzstorm.storm.patch.performance.PathfindChunkTaskDrainPatch;
 import io.pzstorm.storm.patch.performance.PathfindNativeRemoveChunkPatch;
 import io.pzstorm.storm.patch.performance.PerformanceProbeGatePatch;
@@ -304,6 +301,7 @@ import io.pzstorm.storm.patch.performance.PlayerDownloadServerUpdatePatch;
 import io.pzstorm.storm.patch.performance.PolygonalMap2RemoveChunkPatch;
 import io.pzstorm.storm.patch.performance.PropertyContainerHasIdCachePatch;
 import io.pzstorm.storm.patch.performance.PropertyContainerHasStringIdCachePatch;
+import io.pzstorm.storm.patch.performance.PublicServerUtilOffMainThreadPatch;
 import io.pzstorm.storm.patch.performance.PublicServerUtilUpdatePatch;
 import io.pzstorm.storm.patch.performance.PublicServerUtilUpdatePlayerCountPatch;
 import io.pzstorm.storm.patch.performance.PuddleBatchChunkReusePatch;
@@ -374,7 +372,6 @@ import io.pzstorm.storm.patch.performance.VBORendererLazyPageTexturePatch;
 import io.pzstorm.storm.patch.performance.VehicleManagerSendVehiclesPatch;
 import io.pzstorm.storm.patch.performance.VehicleManagerServerUpdatePatch;
 import io.pzstorm.storm.patch.performance.VehiclePartAnimSettledSkipPatch;
-import io.pzstorm.storm.patch.performance.VehicleSoundRelevancePatch;
 import io.pzstorm.storm.patch.performance.VehicleZoneDedupPatch;
 import io.pzstorm.storm.patch.performance.VirtualAnimalStridePatch;
 import io.pzstorm.storm.patch.performance.WarManagerUpdatePatch;
@@ -629,7 +626,6 @@ public class StormClassTransformers {
             registerTransformer(new IsoGameCharacterCheckIsNearVehiclePatch());
             registerTransformer(new IsoThumpableUpdateSkipPatch());
             registerTransformer(new CorpseCountZombieIndexPatch());
-            registerTransformer(new VehicleSoundRelevancePatch());
             registerTransformer(new GameServerNetDataPatch());
             registerTransformer(new IsoChunkLoadPatch());
             registerTransformer(new IsoChunkSavePatch());
@@ -698,7 +694,7 @@ public class StormClassTransformers {
             registerTransformer(new DebugCommandsNativePatch());
             registerTransformer(new ZombiePopulationRendererNativePatch());
         }
-        registerTransformer(new PacketsCacheLimitBypassPatch());
+        registerTransformer(new PacketRateBypassPatch());
         registerTransformer(new GameServerStartPMChatPatch());
         if (StormEnv.isStormServer()) {
             registerTransformer(new ChatServerSendMessagePatch());
@@ -725,7 +721,6 @@ public class StormClassTransformers {
             registerTransformer(new LoadImageDataShrinkPatch());
             registerTransformer(new FarBuildingRelightSkipPatch());
             registerTransformer(new VehicleTowConstraintSnapPatch());
-            registerTransformer(new VehicleChunkRehomePatch());
             registerTransformer(new PacketLimitMetricsPatch());
             registerTransformer(new PlayerDataRequestBackoffPatch());
             registerTransformer(new IsoObjectAdminSeeAllTargetAlphaPatch());
@@ -747,7 +742,6 @@ public class StormClassTransformers {
             registerTransformer(new WorldRegionToMetaGridFastContainsPatch());
             registerTransformer(new RegionRebuildRoomLockPatch());
             registerTransformer(new MetaGridRoomLockPatch());
-            registerTransformer(new ImageDataCreateSteamAvatarLeakPatch());
         }
 
         // Both JVMs: the server captures login-queue / checksum replies for TCP joiners, the
@@ -782,7 +776,6 @@ public class StormClassTransformers {
             registerTransformer(new AnimalSyncRequestQueuePatch());
             registerTransformer(new AnimalSyncFairScanPatch());
             registerTransformer(new AnimalZoneContainmentPatch());
-            registerTransformer(new AnimalZoneMetaCatchUpPatch());
             registerTransformer(new AnimalIgnoredTroughExpiryPatch());
             registerTransformer(new AnimalWaterSourceFailoverPatch());
             registerTransformer(new SyncZonePacketSafehouseGuardPatch());
@@ -912,6 +905,7 @@ public class StormClassTransformers {
             registerTransformer(new ImportantAreaManagerProcessPatch());
             registerTransformer(new ServerGUIUpdatePatch());
             registerTransformer(new PublicServerUtilUpdatePatch());
+            registerTransformer(new PublicServerUtilOffMainThreadPatch());
             registerTransformer(new SendWorldMapPlayerPositionPatch());
             registerTransformer(new LoginQueueUpdatePatch());
             registerTransformer(new ZipBackupOnPeriodPatch());

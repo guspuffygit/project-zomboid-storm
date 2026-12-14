@@ -86,7 +86,7 @@ public class CreateTestCharCommand extends CommandBase {
                                 "SELECT id FROM networkPlayers WHERE username=? AND world=? AND"
                                         + " playerIndex=0")) {
             ps.setString(1, username);
-            ps.setString(2, Core.gameSaveWorld);
+            ps.setString(2, Core.gameSaveWorld());
             ResultSet rs = ps.executeQuery();
             return rs.next();
         }
@@ -98,7 +98,7 @@ public class CreateTestCharCommand extends CommandBase {
                 "INSERT INTO networkPlayers(world, username, steamid, playerIndex, name, x, y, z,"
                         + " worldversion, isDead, data) VALUES(?,?,?,?,?,?,?,?,?,?,?)";
         try (PreparedStatement ps = ServerPlayerDB.getInstance().conn.prepareStatement(sql)) {
-            ps.setString(1, Core.gameSaveWorld);
+            ps.setString(1, Core.gameSaveWorld());
             ps.setString(2, username);
             ps.setString(3, "");
             ps.setInt(4, 0);

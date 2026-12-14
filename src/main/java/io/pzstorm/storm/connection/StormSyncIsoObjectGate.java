@@ -260,17 +260,7 @@ public final class StormSyncIsoObjectGate {
                         && connection.isRelevantTo(square.x, square.y)) {
                     ByteBufferWriter b = connection.startPacket();
                     PacketTypes.PacketType.SyncIsoObject.doPacket(b);
-                    b.putInt(square.getX());
-                    b.putInt(square.getY());
-                    b.putInt(square.getZ());
-                    int i = square.getObjects().indexOf(obj);
-                    if (i != -1) {
-                        b.putByte(i);
-                    } else {
-                        b.putByte(square.getObjects().size());
-                    }
-                    b.putBoolean(true);
-                    b.putBoolean(obj.activated);
+                    writeLightSwitch(b, obj, square);
                     PacketTypes.PacketType.SyncIsoObject.send(connection);
                     sent++;
                 }
@@ -284,6 +274,22 @@ public final class StormSyncIsoObjectGate {
         } catch (Throwable t) {
             return latch("IsoLightSwitch", false, t);
         }
+    }
+
+    /** Must stay byte-compatible with {@code GameClient.receiveSyncIsoObject}. */
+    static void writeLightSwitch(ByteBufferWriter b, IsoLightSwitch obj, IsoGridSquare square) {
+        b.putInt(square.getX());
+        b.putInt(square.getY());
+        b.putInt(square.getZ());
+        int i = square.getObjects().indexOf(obj);
+        if (i != -1) {
+            b.putByte(i);
+        } else {
+            b.putByte(square.getObjects().size());
+        }
+        b.putBoolean(true);
+        b.putBoolean(obj.activated);
+        b.putByte(IsoObject.factoryGetClassID(obj.getObjectName()));
     }
 
     /**

@@ -52,7 +52,9 @@ Logging conventions: `io.pzstorm.storm.logging.StormLogger.LOGGER` is the
 preconfigured SLF4J logger every Storm component uses; mods are expected to
 either grab it directly or attach their own `LoggerFactory.getLogger(...)`. Log
 output is routed to `~/Zomboid/Logs/storm/main.log` and `storm/debug.log` per
-the `-DLOG_LEVEL` flag.
+the `-DLOG_LEVEL` flag. `storm/debug.log` also carries every line vanilla
+`DebugLog` writes, under the `Zomboid` logger, so one file shows Storm and game
+output in order. `ZomboidLogger.addListener` observes the same lines from Java.
 
 ## Annotation surfaces
 
@@ -133,11 +135,17 @@ option is off by default.
 In addition to the raw `OnPacketReceivedEvent`, nearly every patched packet has
 a typed subclass under `io.pzstorm.storm.event.packet.*` (e.g.
 `ItemTransactionPacketEvent`, `EquipPacketEvent`, `NetTimedActionPacketEvent`,
-`HitCharacterEvent`, `PlaySoundPacketEvent`, ~134 in total). Typed events
+`HitCharacterEvent`, `PlaySoundPacketEvent`, ~140 in total). Typed events
 resolve by the packet's *runtime* class simple name, so the movement-rate base
 packets (`PlayerPacket`, `AnimalUpdatePacket`, `VehiclePhysicsPacket`) have no
 typed event — their wire types are the Reliable/Unreliable subclasses; use
-`@OnPacketReceived("PlayerPacketReliable")` etc. to observe those. Subscribe with
+`@OnPacketReceived("PlayerPacketReliable")` etc. to observe those. A client's
+cheat toggles (god mode, noclip, invisible and the rest) arrive as
+`CheatsPacketEvent`. Admin item deletes arrive as `DebugRemoveItemPacketEvent`,
+a subclass of `RemoveInventoryItemFromContainerPacketEvent`; events dispatch by
+exact class, so subscribe to both to see every server-side removal.
+`ExtraInfoPacket` has gone only from server to client since
+42.23.0, so it has no event. Subscribe with
 `@SubscribeEvent` on the typed class to get a strongly-typed `getPacket()`,
 field-cache helpers, and a `capturePreState()` hook for snapshotting state
 before the packet's `processServer` mutates it. Typed events add no other
@@ -168,7 +176,7 @@ mod-distribution flow. Symbols are safe to call from any Lua script after
 | `Storm.isEnabled()` | `true` when Storm-shipped Lua loaded — handy as a feature-detect guard for vanilla-compatible mods. |
 | `Storm.getVersion()` | Storm version string (matches `GET /storm/version`). |
 | `Storm.debug(...)` | Forwards its arguments to Storm's debug logger. |
-| `PersistedTable:save(file, tbl)` / `PersistedTable:read(file)` | Persist a flat `key=value` Lua table to a Zomboid-managed text file and read it back. Skips function / table values. Useful for per-player UI preference toggles read by Storm-shipped client Lua. |
+| `PersistedTable:save(file, tbl)` / `PersistedTable:read(file)` | Persist a flat `key=value` Lua table to a text file in Storm's mod storage (`Zomboid/mod_storage/<Storm mod id>/`) and read it back. Skips function / table values. Useful for per-player UI preference toggles read by Storm-shipped client Lua. |
 | `StormBase64.encode(bytes [, start, end])` / `StormBase64.decode(str)` | Pure-Lua base64 codec; mods can use it for binary `sendClientCommand` payloads since vanilla Lua can't carry raw bytes through the network table. |
 
 ## Lua and translations in a mod jar

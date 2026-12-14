@@ -1,7 +1,6 @@
 package io.pzstorm.storm.patch.performance;
 
 import java.lang.reflect.Field;
-import zombie.core.random.RandStandard;
 import zombie.iso.weather.ClimateManager;
 
 /**
@@ -14,11 +13,6 @@ import zombie.iso.weather.ClimateManager;
  * !getPrecipitationIsSnow()}, so setting those two fields is the only honest way to make the engine
  * believe it is raining without a world. Pinning {@code isRaining} instead would test the seam and
  * not the engine, which is exactly the mistake the 1.0.3 animal stride shipped.
- *
- * <p>{@code ClimateManager} builds its singleton in a static initialiser that calls {@code
- * Rand.Next}, so {@code RandStandard} has to be seeded before the class is touched at all;
- * otherwise the first reference dies with {@code ExceptionInInitializerError} and every later touch
- * of the class throws too.
  */
 final class RealWeather {
 
@@ -29,12 +23,11 @@ final class RealWeather {
 
     private RealWeather() {}
 
-    /** Seeds {@code Rand} and resolves the two real climate fields. Idempotent. */
+    /** Resolves the two real climate fields. Idempotent. */
     static synchronized void init() throws Exception {
         if (intensityValue != null) {
             return;
         }
-        RandStandard.INSTANCE.init();
         ClimateManager climate = ClimateManager.getInstance();
         intensityHolder = read(climate, "precipitationIntensity");
         intensityValue = finalValueField(intensityHolder);

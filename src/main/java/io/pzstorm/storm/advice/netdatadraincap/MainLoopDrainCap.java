@@ -84,7 +84,7 @@ public final class MainLoopDrainCap {
     //   is most likely to drop then — self-reinforcing wedge. Not covered by isPreJoinExempt:
     //   only the initial world load uses RequestLargeAreaZip pre-join; in-game grid scroll,
     //   teleport, and ChunkNotReady-driven re-queues all send RequestZipList on a fully-
-    //   connected connection. Same failure shape as the client-side MaxPacketsPerSecond drop
+    //   connected connection. Same failure shape as the client-side packet-rate drop
     //   documented in ClientChunkStreamMetrics.SUPPRESSED_PACKETS.
     private static final EnumSet<PacketTypes.PacketType> EXEMPT_TYPES =
             EnumSet.of(

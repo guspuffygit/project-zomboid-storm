@@ -233,7 +233,7 @@ public class StormModLoader extends URLClassLoader {
         try {
             int major = Integer.parseInt(m.group(1));
             int minor = m.group(2) != null ? Integer.parseInt(m.group(2)) : 0;
-            return new GameVersion(major, minor, "");
+            return new GameVersion(major, minor, 0, "");
         } catch (IllegalArgumentException e) {
             return null;
         }

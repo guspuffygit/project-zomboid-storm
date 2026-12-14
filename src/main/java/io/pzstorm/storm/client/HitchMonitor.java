@@ -356,7 +356,9 @@ public final class HitchMonitor {
             LuaCallFrame frame = frames[i];
             LuaClosure closure = frame == null ? null : frame.closure;
             if (closure != null && closure.prototype != null) {
-                return closure.prototype.name + " @ " + shortLuaFile(closure.prototype.filename);
+                return closure.prototype.name
+                        + " @ "
+                        + shortLuaFile(closure.prototype.origin.filename());
             }
         }
         return null;

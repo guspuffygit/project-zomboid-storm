@@ -20,7 +20,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Random;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import sun.misc.Unsafe;
@@ -30,7 +29,6 @@ import zombie.characters.animals.AnimalChunk;
 import zombie.characters.animals.AnimalGene;
 import zombie.characters.animals.IsoAnimal;
 import zombie.characters.animals.VirtualAnimal;
-import zombie.core.random.RandStandard;
 import zombie.network.GameServer;
 import zombie.popman.animal.AnimalInstanceManager;
 
@@ -38,11 +36,6 @@ import zombie.popman.animal.AnimalInstanceManager;
 class ApopAnimalTrackerTest implements UnitTest {
 
     private static final int OID = 300;
-
-    @BeforeAll
-    static void seedEngineRandom() {
-        RandStandard.INSTANCE.init();
-    }
 
     private static final short CRATE_OID = 31_001;
 

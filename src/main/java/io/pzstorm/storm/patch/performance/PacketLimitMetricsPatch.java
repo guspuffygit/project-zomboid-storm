@@ -16,11 +16,12 @@ import net.bytebuddy.pool.TypePool;
  * drop's only trace is a {@code DebugType.Multiplayer} warn. It is also the last mechanism in the
  * chunk-stall chain with no number attached — every other cause is now measured on both sides.
  *
- * <p>Patching {@code PacketsCache.isLimitExceeded} rather than {@code PacketType.send} because the
- * boolean this returns is what {@code send} branches on; at {@code send}'s exit the decision is
- * gone. The server's call site consults the same method but only logs it, so {@link
+ * <p>Patching {@code PacketsCache.validateRate} rather than {@code PacketType.send} because the
+ * {@code Result} it returns is what {@code send} branches on; at {@code send}'s exit the decision
+ * is gone. The server calls the same method for inbound packets, so {@link
  * io.pzstorm.storm.advice.chunkstream.PacketLimitAdvice} gates on {@code GameClient.client} to
- * count only the call that actually cancels a packet.
+ * count only the client's own drops. {@link PacketRateBypassPatch} hooks the same method but
+ * changes the result only on the server.
  *
  * <p>Pure measurement — the advice is exit-only and returns nothing, so it cannot change whether a
  * packet is sent.
@@ -39,7 +40,7 @@ public class PacketLimitMetricsPatch extends StormClassTransformer {
         return builder.visit(
                 Advice.to(typePool.describe(ADVICE).resolve(), locator)
                         .on(
-                                ElementMatchers.named("isLimitExceeded")
-                                        .and(ElementMatchers.takesArguments(1))));
+                                ElementMatchers.named("validateRate")
+                                        .and(ElementMatchers.takesArguments(2))));
     }
 }

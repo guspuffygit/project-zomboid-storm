@@ -40,45 +40,48 @@ class PlayerHitPlayerPacketHitDamagePatchTest implements UnitTest {
     }
 
     @Test
-    void clearsOnlyTheFlaggedHits() throws Exception {
+    void clearsOnlyTheMissedHits() throws Exception {
         List<Hit> hits = new ArrayList<>();
-        hits.add(hit(true));
-        hits.add(hit(false));
-        hits.add(hit(true));
+        hits.add(hit(true, false));
+        hits.add(hit(false, false));
+        hits.add(hit(true, false));
         hits.add(new Hit());
 
-        assertEquals(2, PvpHitsAlwaysDamage.clearIgnoreDamage(hits));
+        assertEquals(2, PvpHitsAlwaysDamage.clearMiss(hits));
         for (Hit hit : hits) {
-            assertFalse((boolean) field("isIgnoreDamage").get(hit));
+            assertFalse(hit.isMiss());
             CombatManager.HitData data = (CombatManager.HitData) field("hitData").get(hit);
             if (data != null) {
-                assertFalse(data.isIgnoreDamage());
+                assertFalse(data.isMiss());
+                assertEquals((byte) 1, data.hitHead());
+                assertTrue(data.isValidHitLocation());
             }
         }
-        assertEquals(0, PvpHitsAlwaysDamage.clearIgnoreDamage(hits));
+        assertEquals(0, PvpHitsAlwaysDamage.clearMiss(hits));
+    }
+
+    @Test
+    void keepsTheShoveFlag() throws Exception {
+        Hit missedShove = hit(true, true);
+        Hit landedShove = hit(false, true);
+
+        assertEquals(1, PvpHitsAlwaysDamage.clearMiss(List.of(missedShove, landedShove)));
+        for (Hit hit : List.of(missedShove, landedShove)) {
+            assertFalse(hit.isMiss());
+            assertTrue((boolean) field("isIgnoreDamage").get(hit));
+            assertTrue(((CombatManager.HitData) field("hitData").get(hit)).isIgnoreDamage());
+        }
     }
 
     @Test
     void toleratesNullAndForeignEntries() {
-        assertEquals(0, PvpHitsAlwaysDamage.clearIgnoreDamage(null));
-        assertEquals(0, PvpHitsAlwaysDamage.clearIgnoreDamage(List.of("not a hit")));
-        assertFalse(PvpHitsAlwaysDamage.isShoveHit((Object) null));
-        assertFalse(PvpHitsAlwaysDamage.isShoveHit("not a packet"));
+        assertEquals(0, PvpHitsAlwaysDamage.clearMiss(null));
+        assertEquals(0, PvpHitsAlwaysDamage.clearMiss(List.of("not a hit")));
     }
 
-    @Test
-    void shovesKeepVanillaFlag() {
-        assertTrue(PvpHitsAlwaysDamage.isShoveHit(true, false, false));
-        assertTrue(PvpHitsAlwaysDamage.isShoveHit(true, false, true));
-        assertTrue(PvpHitsAlwaysDamage.isShoveHit(true, true, false));
-        assertFalse(PvpHitsAlwaysDamage.isShoveHit(true, true, true));
-        assertFalse(PvpHitsAlwaysDamage.isShoveHit(false, false, false));
-        assertFalse(PvpHitsAlwaysDamage.isShoveHit(false, true, true));
-    }
-
-    private static Hit hit(boolean ignoreDamage) throws Exception {
+    private static Hit hit(boolean miss, boolean ignoreDamage) throws Exception {
         CombatManager.HitData data =
-                new CombatManager.HitData((byte) 1, false, ignoreDamage, false, true);
+                new CombatManager.HitData((byte) 1, false, ignoreDamage, false, true, miss);
         Hit hit = new Hit();
         hit.set(10f, 1f, 1f, data, false, 0f);
         field("hitData").set(hit, data);

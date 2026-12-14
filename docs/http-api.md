@@ -56,7 +56,7 @@ forward TCP on the same port or clients silently fall back to UDP.
 | POST | `/storm/handshake` | Marks the caller's RakNet connection as a Storm connection. Body `{"steamId": "...", "stormVersion": "..."}`, plus an optional `X-Storm-Client-OS` header (`os.name os.version os.arch`, logged with the bind; a header because older servers reject unknown body fields); the claim binds only if a live UDP connection matches the TCP source IP **and** the steamId — the one vanilla stamped at login (that connection must be logged in; two indistinguishable logged-in matches from one IP, possible only in nosteam mode, are refused), or before the LoginPacket the one RakNet reports for the peer (the match must then be the only pre-login connection from that IP). Returns `{sessionToken, serverStormVersion}`; the token authenticates later requests via the `X-Storm-Session` header and expires with the RakNet connection. |
 | GET | `/storm/game/request-data?id=…` | Authenticated, logged-in connection only (`LoginOnServer`). Serves one loading-phase bulk payload (`ZombieOutfitDescriptors`, `PlayerZombieDescriptors`, `RadioData`, `WorldMap`) as one octet-stream response instead of vanilla's 1&nbsp;KB `PartData` UDP packets with 200&nbsp;KB ACK windows. |
 | GET | `/storm/game/player-profiles` | Authenticated, logged-in connection only (`LoginOnServer`). All saved network-character profiles for the connection in one JSON response (vanilla: up to 4 sequential `LoadPlayerProfile` UDP round trips). |
-| POST | `/storm/game/chunks` | Authenticated, logged-in connection only (`LoginOnServer`). Loading-phase world-chunk download: body `{"requests":[{requestNumber,wx,wy,crc}]}` (max 20 per batch — vanilla's per-tick ccr size), binary response with one verdict per request: zlib chunk data, not-required (+`sameOnServer`), or retry (server still loading the cell). Gameplay-phase streaming stays on UDP. |
+| POST | `/storm/game/chunks` | Authenticated, logged-in connection only (`LoginOnServer`). Loading-phase world-chunk download: body `{"requests":[{requestNumber,wx,wy,crc}]}` (max 20 per batch — vanilla's per-tick ccr size), binary response with one verdict per request: zlib chunk data, not-required (+the vanilla `NotRequiredInZipPacket.Result`: none, same on server, corrupt or send error), or retry (server still loading the cell). Gameplay-phase streaming stays on UDP. |
 | POST | `/storm/game/login-queue` | Authenticated, needs `LoginOnServer`. Replaces the `LoginQueueRequest` UDP packet: runs the vanilla `LoginQueue` admission on the main thread and returns the first reply (`ConnectionImmediate` / `PlaceInQueue` as `QueuePacket` client-format bytes, no packet header) or 204. Opens the connection's TCP outbox. |
 | GET | `/storm/game/login-queue?wait=ms` | Authenticated. Next pending queue message for the connection (200 bytes / 204 none / 410 outbox closed). `wait` is capped at 1 s. |
 | POST | `/storm/game/login-queue/done` | Authenticated, needs `LoginOnServer`. Body `{"loadingMillis": n}`. Replaces `LoginQueueDone`: runs the vanilla handler (slot release, next player) and closes the outbox; the 200 is the echo. |
@@ -126,12 +126,28 @@ curl -X POST --data-binary 'return "pong"' http://localhost:41798/reload
 # -> OK: pong
 ```
 
+Two optional query parameters set the chunk's origin, which 42.23.0 uses to decide who owns the code.
+
+| Parameter | Effect |
+|-----------|--------|
+| `path` | File the source came from. Its basename names the chunk in stack traces. Without it the chunk is named `storm-hotreload.lua`. |
+| `modId` | Runs the chunk as this loaded mod. `getFileReader`, `getFileWriter` and the other legacy file globals use `Zomboid/mod_storage/<modId>/`, and `getModStorage()` works. Must name a loaded mod. A mod's pre-rename id is rejected. |
+
+Without `modId` the chunk runs as game code. It reads and writes the game's own files through `GameFile` (for example `GameFile.keys:lines()`). The legacy file globals and `getModStorage()` log an exception to `console.txt` ("only for mods", "No calling mod found in stack") and return `nil`, so a `pcall` around them still succeeds. Pass `modId` when testing a mod's own code, and for any chunk that does file I/O or reloads a file that does. Leave it out for probes that touch no files.
+
+```bash
+curl -X POST --data-binary @MyMod_Client.lua \
+  'http://localhost:41798/reload?path=/repo/my-mod/media/lua/client/MyMod/MyMod_Client.lua&modId=my-mod'
+```
+
 Responses:
 
 - `OK` — chunk ran, no return value.
 - `OK: <value>` — chunk returned a value.
 - `ERROR: <message>` — compilation or execution failed (HTTP `200`, body carries the Lua error).
-- `400` — empty request body.
+- `400` — empty request body, or `modId` is not a loaded mod.
+
+A response that applied `modId` carries the header `X-Storm-Lua-Mod-Id: <modId>`. Storm builds before 42.23.0 ignore both parameters and never send the header, so a caller can tell that its `modId` had no effect.
 
 ### `POST /eval` — Java
 

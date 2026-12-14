@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.util.List;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import zombie.network.packets.NotRequiredInZipPacket;
 
 class StormChunkWireTest implements UnitTest {
 
@@ -14,8 +15,9 @@ class StormChunkWireTest implements UnitTest {
         List<StormChunkWire.Entry> entries =
                 List.of(
                         StormChunkWire.Entry.data(7, zip),
-                        StormChunkWire.Entry.notRequired(8, true),
-                        StormChunkWire.Entry.notRequired(9, false),
+                        StormChunkWire.Entry.notRequired(
+                                8, NotRequiredInZipPacket.Result.SameOnServer),
+                        StormChunkWire.Entry.notRequired(9, NotRequiredInZipPacket.Result.None),
                         StormChunkWire.Entry.retry(10));
 
         List<StormChunkWire.Entry> parsed = StormChunkWire.read(StormChunkWire.write(entries));
@@ -24,9 +26,24 @@ class StormChunkWireTest implements UnitTest {
         Assertions.assertEquals(7, parsed.get(0).requestNumber());
         Assertions.assertEquals(StormChunkWire.KIND_DATA, parsed.get(0).kind());
         Assertions.assertArrayEquals(zip, parsed.get(0).data());
-        Assertions.assertTrue(parsed.get(1).sameOnServer());
-        Assertions.assertFalse(parsed.get(2).sameOnServer());
+        Assertions.assertEquals(NotRequiredInZipPacket.Result.SameOnServer, parsed.get(1).result());
+        Assertions.assertEquals(NotRequiredInZipPacket.Result.None, parsed.get(2).result());
         Assertions.assertEquals(StormChunkWire.KIND_RETRY, parsed.get(3).kind());
+    }
+
+    @Test
+    void everyVanillaResultRoundTrips() throws IOException {
+        for (NotRequiredInZipPacket.Result result : NotRequiredInZipPacket.Result.values()) {
+            byte[] body =
+                    StormChunkWire.write(List.of(StormChunkWire.Entry.notRequired(3, result)));
+            Assertions.assertEquals(result, StormChunkWire.read(body).get(0).result());
+        }
+    }
+
+    @Test
+    void unknownResultIsRejectedInsteadOfMisread() {
+        byte[] body = {0, 0, 0, 1, 0, 0, 0, 5, StormChunkWire.KIND_NOT_REQUIRED, 99};
+        Assertions.assertThrows(IOException.class, () -> StormChunkWire.read(body));
     }
 
     @Test

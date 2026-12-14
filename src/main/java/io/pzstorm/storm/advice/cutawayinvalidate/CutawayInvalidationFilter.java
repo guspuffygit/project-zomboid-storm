@@ -2,7 +2,6 @@ package io.pzstorm.storm.advice.cutawayinvalidate;
 
 import io.pzstorm.storm.logging.StormLogger;
 import zombie.characters.IsoPlayer;
-import zombie.core.PerformanceSettings;
 import zombie.core.math.PZMath;
 import zombie.iso.IsoCamera;
 import zombie.iso.IsoChunk;
@@ -59,7 +58,7 @@ public final class CutawayInvalidationFilter {
                 recording = false;
                 tracker.replayAll();
             }
-            if (!enabled || !PerformanceSettings.fboRenderChunk) {
+            if (!enabled) {
                 if (!dormant) {
                     dormant = true;
                     tracker.forget();

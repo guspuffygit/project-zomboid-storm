@@ -11,7 +11,6 @@ import zombie.core.network.ByteBufferWriter;
 import zombie.core.raknet.RakNetPeerInterface;
 import zombie.core.raknet.UdpConnection;
 import zombie.core.raknet.UdpEngine;
-import zombie.core.random.RandStandard;
 import zombie.core.znet.SteamUtils;
 import zombie.network.GameClient;
 import zombie.network.ZomboidNetData;
@@ -117,7 +116,6 @@ public final class StormQueryClient {
         // client; a direct UDP connect works wherever the launcher runs.
         System.clearProperty("zomboid.steam");
         SteamUtils.init();
-        RandStandard.INSTANCE.init();
         RakNetPeerInterface.init();
         GameClient.client = true;
     }

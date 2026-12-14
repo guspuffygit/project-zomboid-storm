@@ -1,11 +1,11 @@
 package io.pzstorm.storm.commands;
 
 import io.pzstorm.storm.lua.StormKahluaTable;
+import io.pzstorm.storm.util.LuaPatchUtils;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import se.krka.kahlua.luaj.compiler.LuaCompiler;
 import se.krka.kahlua.vm.KahluaTable;
 import se.krka.kahlua.vm.LuaClosure;
 import zombie.Lua.LuaManager;
@@ -79,8 +79,7 @@ public class TestStormKahluaTableCommand extends CommandBase {
                             + "makeTable = function() return { kind = 'made' } end, "
                             + "noArgs = function() return 7 end "
                             + "}";
-            LuaClosure closure =
-                    LuaCompiler.loadstring(code, "stormtest_kahluatable", LuaManager.env);
+            LuaClosure closure = LuaPatchUtils.compile(code, "stormtest_kahluatable");
             Object[] compileResults = LuaManager.caller.pcall(LuaManager.thread, closure);
             if (compileResults == null
                     || compileResults.length < 2

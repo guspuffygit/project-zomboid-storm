@@ -108,6 +108,11 @@ public class ServerExtension
         Path cacheDir = buildDir.toPath().resolve("zomboid").toAbsolutePath();
         Files.createDirectories(cacheDir);
 
+        // Storm loads mod jars from <user.home>/Zomboid/mods, so a shared home would load the
+        // developer's own mods into the suite's server.
+        Path isolatedHome = buildDir.toPath().resolve("home").toAbsolutePath();
+        Files.createDirectories(isolatedHome);
+
         // -nosteam makes ZomboidFileSystem.getAllModFolders ignore steam workshop paths, so
         // PZ never sees Storm's mod.info / sandbox-options.txt at the workshop location even
         // though the javaagent loads its classes. Mirror Storm into <cacheDir>/mods/ so the
@@ -129,7 +134,15 @@ public class ServerExtension
         Path serverIniDir = cacheDir.resolve("Server");
         Files.createDirectories(serverIniDir);
         Path serverIni = serverIniDir.resolve(TEST_SERVER_NAME + ".ini");
-        ensureModsLine(serverIni, "storm-core-b42-dev");
+        setIniValue(serverIni, "Mods", "storm-core-b42-dev");
+
+        // The suite's raw-packet clients never answer the Lua checksum, and since 42.23.0 the
+        // server kicks any non-admin that sends PlayerConnect before the checksum completes.
+        setIniValue(serverIni, "DoLuaChecksum", "false");
+
+        // The startup backup zips mods/ and reads the storm-core-b42-dev symlink as a file.
+        setIniValue(serverIni, "BackupsOnStart", "false");
+        setIniValue(serverIni, "BackupsOnVersionChange", "false");
 
         // Pre-populate Storm sandbox state with a non-default ServerFps so the boot-apply path is
         // observable in /metrics. PZ's SandboxOptions.loadServerLuaFile only writes the keys it
@@ -145,6 +158,7 @@ public class ServerExtension
                                 "-DLOG_LEVEL=debug",
                                 "-DSTORM_LOG_DIR=" + stormLogDir,
                                 "-Dstorm.testing=true",
+                                "-Duser.home=" + isolatedHome,
                                 "-Dstorm.http.port=" + TEST_HTTP_PORT,
                                 "-DprometheusPort=" + TEST_PROMETHEUS_PORT,
                                 "-Dstorm.hotreload=true",
@@ -333,33 +347,30 @@ public class ServerExtension
         Files.writeString(file, contents, StandardCharsets.UTF_8);
     }
 
-    private static void ensureModsLine(Path serverIni, String modId) throws IOException {
+    private static void setIniValue(Path serverIni, String key, String value) throws IOException {
         if (!Files.exists(serverIni)) {
             // MaxPlayers=100 mirrors a full-size production server so the RakNet
             // connection-cap raise path (101 -> 164) is exercised on every clean boot.
             Files.writeString(
                     serverIni,
-                    "Mods="
-                            + modId
-                            + System.lineSeparator()
-                            + "WorkshopItems="
+                    "WorkshopItems="
                             + System.lineSeparator()
                             + "MaxPlayers=100"
                             + System.lineSeparator(),
                     StandardCharsets.UTF_8);
-            return;
         }
         java.util.List<String> lines = Files.readAllLines(serverIni, StandardCharsets.UTF_8);
-        boolean foundMods = false;
+        String prefix = key + "=";
+        boolean found = false;
         for (int i = 0; i < lines.size(); i++) {
-            if (lines.get(i).startsWith("Mods=")) {
-                lines.set(i, "Mods=" + modId);
-                foundMods = true;
+            if (lines.get(i).startsWith(prefix)) {
+                lines.set(i, prefix + value);
+                found = true;
                 break;
             }
         }
-        if (!foundMods) {
-            lines.add("Mods=" + modId);
+        if (!found) {
+            lines.add(prefix + value);
         }
         Files.write(serverIni, lines, StandardCharsets.UTF_8);
     }

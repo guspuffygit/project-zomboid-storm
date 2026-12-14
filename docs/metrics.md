@@ -180,7 +180,7 @@ on it.
 | `pz_object_id_manager_check_save_data_call_duration_seconds` | `ObjectIDManagerCheckSaveDataAdvice` |
 | `pz_packet_validator_update_call_duration_seconds` | `PacketValidatorUpdateAdvice` |
 | `pz_player_download_server_update_call_duration_seconds` | `PlayerDownloadServerUpdateAdvice` |
-| `pz_public_server_util_update_call_duration_seconds` | `PublicServerUtilUpdateAdvice` |
+| `pz_public_server_util_update_call_duration_seconds` | `PublicServerUtilUpdateAdvice` (main-thread hand-off only; the round runs on `Storm-PublicServerList`) |
 | `pz_public_server_util_update_player_count_call_duration_seconds` | `PublicServerUtilUpdatePlayerCountAdvice` |
 | `pz_rcon_server_update_call_duration_seconds` | `RCONServerUpdateAdvice` |
 | `pz_safe_house_update_call_duration_seconds` | `SafeHouseUpdateAdvice` |
@@ -407,26 +407,14 @@ applied kill-switch value is exposed as `storm_ecs_class_cache` alongside the ot
 |------|------|--------|------|
 | `storm_ecs_class_cache_misses_total` | CounterWithCallback | — | Distinct classes memoized (`computeValue` executions); hits are intentionally uncounted. |
 
-### Vehicle server fast paths (StormVehicleAlphaCheckSkip, StormVehicleSoundRelevance)
+### Vehicle alpha-check skip (StormVehicleAlphaCheckSkip)
 
-Two server-only vehicle fast paths, each with a sandbox kill switch (`Storm.VehicleAlphaCheckSkip`,
-`Storm.VehicleSoundRelevanceFastPath`; applied values exposed as `storm_vehicle_alpha_check_skip`
-and `storm_vehicle_sound_relevance_fast_path` alongside the other sandbox gauges). The alpha-check
-skip only counts; the relevance hoist records the per-tick snapshot it builds at
-`vehicleNetworkSound.server.Manager.update()` entry and which path answered each connection's
-`getVehiclesRelevantToConnection`. A non-zero `vanilla` path count with the option enabled means the
-fast path latched off (`snapshots_total{outcome="failed"}` > 0) or a caller other than `update()`
-reached the method; `noisy_vehicles` is the working-set size every connection is now tested against
-(vs `scanned_vehicles`, the vanilla per-connection walk).
+Server-only fast path with a sandbox kill switch (`Storm.VehicleAlphaCheckSkip`; applied value
+exposed as `storm_vehicle_alpha_check_skip` alongside the other sandbox gauges).
 
 | Name | Type | Labels | What |
 |------|------|--------|------|
 | `storm_vehicle_alpha_check_skips_total` | CounterWithCallback | — | `BaseVehicle.couldSeeIntersectedSquare` calls skipped on the server (one per loaded vehicle per tick while enabled). |
-| `storm_vehicle_sound_relevance_snapshot_duration_seconds` | Histogram (native) | — | Time to evaluate every loaded vehicle's audible radius once per tick. |
-| `storm_vehicle_sound_relevance_scanned_vehicles` | Gauge | — | Loaded vehicles walked by the last snapshot. |
-| `storm_vehicle_sound_relevance_noisy_vehicles` | Gauge | — | Vehicles with a non-zero audible radius in the last snapshot. |
-| `storm_vehicle_sound_relevance_connections_total` | CounterWithCallback | `path` = `fast` / `vanilla` | `getVehiclesRelevantToConnection` calls answered from the snapshot vs by the vanilla per-connection scan. |
-| `storm_vehicle_sound_relevance_snapshots_total` | CounterWithCallback | `outcome` = `ok` / `failed` | Per-tick snapshots; a failed outcome latches the fast path off. |
 
 ### Cell-unload budget (StormCellUnloadBudget)
 
@@ -661,8 +649,8 @@ lifetime unique logins.
 | `storm_chunk_stream_compress_duration_seconds` | Histogram (native) | — | Worker time in `compressChunk`. |
 | `pz_chunk_save_loaded_call_duration_seconds` | Histogram (native) | `caller={download,save}` | Time in `IsoChunk.SaveLoadedChunk`, the serialize step for a resident chunk. Unrelated callers share the method, so always filter on `caller`. `download` is `PlayerDownloadServer.update` on the main thread, up to 20 times per connection per tick — the chunk-streaming path, charged to the tick rather than the worker. `save` covers both disk routes: `ServerCell.Save` via `ServerChunkLoader.addSaveLoadedJob` (64 chunks per loaded cell on every `SaveAll`), and the unload save in `ServerChunkLoader$SaveUnloadedTask.serialize`, which runs on the save thread or on a LoadChunk worker that re-requests a chunk whose unload save is still pending. Either would otherwise swamp the download series by orders of magnitude. |
 | `storm_chunk_stream_serialized_total` | Counter | `caller={download,save}` | Chunks serialized by `SaveLoadedChunk`, split the same way as the histogram above. `caller="download"` is the resident chunks serialized on the main thread for the stream; `caller="save"` is persistence and has nothing to do with chunk streaming. |
-| `storm_chunk_stream_not_required_total` | Counter | `same_on_server={true,false}` | `NotRequiredInZip` replies. `true` means the client's copy already matched; `false` means it is being told the chunk is not coming. |
-| `storm_chunk_stream_duplicate_requests_total` | Counter | — | Queued requests dropped because a newer request for the same `wx,wy` was already waiting. Re-asks are driven by the server's `ChunkNotReady` replies or the chunk map re-wanting a cancelled chunk. The best server-side proxy for client-perceived stall. Also increments `storm_chunk_stream_not_required_total{same_on_server="false"}`. |
+| `storm_chunk_stream_not_required_total` | Counter | `result={None,SameOnServer,Corrupt,SendError}` | `NotRequiredInZip` replies. `SameOnServer` means the client's copy already matched or the chunk is outside the map. The others tell the client the chunk is not coming: `None` for a duplicate request, `Corrupt` for a corrupt chunk, `SendError` for a failed serialize or send. |
+| `storm_chunk_stream_duplicate_requests_total` | Counter | — | Queued requests dropped because a newer request for the same `wx,wy` was already waiting. Re-asks are driven by the server's `ChunkNotReady` replies or the chunk map re-wanting a cancelled chunk. The best server-side proxy for client-perceived stall. Also increments `storm_chunk_stream_not_required_total{result="None"}`. |
 | `storm_chunk_stream_peer_cell_holes` | Gauge | `username` | Cells still flagged unloaded in the server's copy of one peer's cell mirror, summed over all four split-screen indices. Read from `UdpConnection.getLoadedCell(index).loaded`, the same `boolean[]` the client's `BaseVehicle.isInvalidChunkAhead` brake consults — one boolean per 64x64 tiles. The server pushes the array on change, so its copy is never fresher than the client's: treat this as a lower bound. Non-zero around a driving player is the bookkeeping brake, not a real chunk shortfall. |
 | `storm_chunk_stream_peer_cell_holes_max` | Gauge | — | Largest per-peer hole count this tick. Unlabelled companion for alerting without a `topk`. |
 | `storm_chunk_stream_peer_brake_cells` | Gauge | `username` | Unloaded mirror cells inside the 3x3 cell window around the peer's own cell. The mirror spans 256x256 tiles or more, but `BaseVehicle.isInvalidChunkAhead` only looks 16 tiles ahead, so only adjacent cells can actually force the brake. Sharper than `storm_chunk_stream_peer_cell_holes`, which sits high on distant edge cells that never matter. |
@@ -831,7 +819,7 @@ on the frame path.
 | `storm_client_chunk_requests_total` | Counter | — | Requests the client has created, from the delta of `WorldStreamer.requestNumber` (incremented exactly once per `ChunkRequest`). Counts the re-request after a `ChunkNotReady` reply as a new request. The counter restarts when the streamer is replaced on reconnect; a decrease is treated as a restart and contributes nothing. |
 | `storm_client_chunk_arrivals_total` | Counter | — | Chunks inserted into the client's world, counted from the vanilla `LoadChunk` event at the end of `IsoChunk.doLoadGridsquare`. The client-side delivery rate to compare against the server's `storm_chunk_stream_sent_total`: a persistent gap is loss, timeout-discard, or backlog. |
 | `storm_client_chunk_cancels_total` | Counter | — | Requests cancelled after being issued, summed from the per-frame `WorldStreamer.tempRequests` batch. A chunk is cancelled once no chunk map still references it — usually because the player moved past it before the server answered. High cancels while driving means the stream is delivering terrain the player has already left behind. |
-| `storm_client_packet_suppressed_total` | Counter | `type` | Outgoing packets the client dropped for exceeding `MaxPacketsPerSecond`, by packet type. `PacketType.send` calls `cancelPacket()` and returns normally, so the caller never learns the packet went nowhere — and for `type="RequestZipList"` `WorldStreamer.updateMain` has already moved those requests into `sentRequests`, and since 42.20.3 removed the client's resend timer nothing ever retries them — the server never saw the request, so its `ChunkNotReady` timeout never arms, and the chunk stays missing until the chunk map re-wants it. Nothing else exposes this: `PacketsCache` keeps a sliding one-second window of timestamps with no cumulative count, and the only other trace is a `DebugType.Multiplayer` warn. Any non-zero rate on `RequestZipList` is chunk demand evaporating before it reaches the wire. |
+| `storm_client_packet_suppressed_total` | Counter | `type` | Outgoing packets the client dropped for exceeding the packet type's rate limit (`PacketType.getPacketLimit()`, which falls back to `MaxPacketsPerSecond`), by packet type. `PacketType.send` calls `cancelPacket()` and returns normally, so the caller never learns the packet went nowhere — and for `type="RequestZipList"` `WorldStreamer.updateMain` has already moved those requests into `sentRequests`, and since 42.20.3 removed the client's resend timer nothing ever retries them — the server never saw the request, so its `ChunkNotReady` timeout never arms, and the chunk stays missing until the chunk map re-wants it. Nothing else exposes this: `PacketsCache` keeps a sliding one-second window of timestamps with no cumulative count, and the only other trace is a `DebugType.Multiplayer` warn. Any non-zero rate on `RequestZipList` is chunk demand evaporating before it reaches the wire. |
 | `storm_client_chunk_ahead_samples_total` | Counter | `state={loaded,client_chunk_missing,server_cell_missing,both_missing}` | Per-scan classification of every chunk within 2 chunks of the local player, cross-referencing the coarse `ClientServerMap` cell mirror against the client's own chunk map. `loaded` = both agree it is there; `client_chunk_missing` = the server's cell is flagged loaded but the client has no chunk, a genuine delivery gap; `server_cell_missing` = the client has the chunk but the cell mirror says otherwise, which brakes the car anyway and is pure 64x64-tile granularity loss; `both_missing` = neither. |
 | `storm_client_chunk_stall_events_total` | Counter | `mechanism={invalid_chunk_ahead,invalid_chunk_behind,brake_forced,physics_disabled,passenger_gate,player_square_null}` | Times each movement-blocking mechanism engaged, counted on the rising edge. `invalid_chunk_ahead` / `invalid_chunk_behind` = `BaseVehicle.isInvalidChunkAhead/Behind`, the predicate `CarController` brakes on; `brake_forced` = that predicate true while the brake is applied, i.e. the force-brake actually fired (zero engine force, transmission to neutral, throttle decaying); `physics_disabled` = `disableSimulationDueToLackOfSurroundingChunks`, the harder failure where the 3x3 chunk ring is incomplete and the vehicle is made static in the Bullet world; `passenger_gate` = a remote passenger's missing chunk braking the driver (`ClientServerMap` has the chunk, `PassengerMap` refuses it); `player_square_null` = the on-foot equivalent, where `IsoMovingObject` rewinds the character to its last square every tick. |
 | `storm_client_chunk_stall_seconds_total` | Counter | `mechanism` (as above) | Wall-clock seconds each mechanism was engaged. This is the metric to optimise: seconds of a drive spent unable to accelerate. Divide by `stall_events_total` for mean episode length, `rate()` it for the fraction of playtime lost. |
@@ -1086,8 +1074,8 @@ what reports that, not this table.
 | `storm_ecs_class_cache` | Gauge | `1` = the `ClassValue` memoization of `ECSComponent.getECSClass(Class)` is active (default); `0` = vanilla superclass walk on every component lookup. `Storm.EcsClassCache`. |
 | `storm_entity_remove_fast_path` | Gauge | `1` = O(1) indexed removal from the engine's global entity array is active (default); `0` = vanilla linear identity scan of the whole array. `Storm.EntityRemoveFastPath`. A self-check failure latches the fast path off without moving this gauge — watch `pz_entity_array_removes_total{path="mismatch"}`. |
 | `storm_cell_unload_budget_per_tick` | Gauge | Maximum stale cells `ServerMap.postupdate` may destructively unload per tick; the rest stay loaded and are re-evaluated next tick. Default 2; `0` = vanilla (unload every stale cell in one tick). `Storm.CellUnloadBudgetPerTick`. Has no effect while [cell warming](#cell-warming-stormcellwarmingmetrics) owns `postupdate`. |
-| `storm_pvp_hits_always_damage` | Gauge | `1` = the server ignores its own failed hit-chance roll on player-on-player hits, as 42.20 did. Shoves keep vanilla behaviour. `0` = vanilla (default). `Storm.PvpHitsAlwaysDamage`. |
-| `storm_pvp_hits_damage_restored_total` | CounterWithCallback | PvP hits the server rolled as zero-damage and then applied with full damage. Stays flat while `storm_pvp_hits_always_damage` is `0` or `FirearmUseDamageChance` is not 3. Shove hits are never counted. |
+| `storm_pvp_hits_always_damage` | Gauge | `1` = the server ignores its own failed hit-chance roll on player-on-player hits, as 42.20 did. Shoves still do no body damage. `0` = vanilla (default). `Storm.PvpHitsAlwaysDamage`. |
+| `storm_pvp_hits_damage_restored_total` | CounterWithCallback | PvP hits the server rolled as a miss and then applied. Stays flat while `storm_pvp_hits_always_damage` is `0` or `FirearmUseDamageChance` is not 3. |
 
 Useful PromQL:
 
@@ -1125,7 +1113,7 @@ Metrics that measure Storm's own caches / framework code, not PZ behavior.
 
 #### Packet dispatch
 
-`PacketEventDispatcher` activity. `packet` label is the packet's simple class name, bounded by `SUPPORTED_PACKETS` (~120 entries). The typed-event counter exposes the effectiveness of the constructor cache + `NO_TYPED_EVENT` short-circuit.
+`PacketEventDispatcher` activity. `packet` label is the packet's simple class name, bounded by `SUPPORTED_PACKETS` (~140 entries). The typed-event counter exposes the effectiveness of the constructor cache + `NO_TYPED_EVENT` short-circuit.
 
 | Name | Type | Labels | What |
 |------|------|--------|------|

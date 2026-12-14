@@ -8,8 +8,7 @@ import net.bytebuddy.asm.Advice;
 public class PlayerHitPlayerPacketProcessDamageAdvice {
 
     @Advice.OnMethodEnter(suppress = Throwable.class)
-    public static void onEnter(
-            @Advice.This Object packet, @Advice.FieldValue("hits") List<?> hits) {
-        PvpHitsAlwaysDamage.beforeProcess(packet, hits);
+    public static void onEnter(@Advice.FieldValue("hits") List<?> hits) {
+        PvpHitsAlwaysDamage.beforeProcess(hits);
     }
 }

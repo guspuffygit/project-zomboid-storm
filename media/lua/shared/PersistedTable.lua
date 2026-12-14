@@ -1,7 +1,7 @@
 PersistedTable = PersistedTable or {}
 
 function PersistedTable:save(fileName, data)
-    local file = getFileWriter(fileName, true, false)
+    local file = getModStorage():writer(fileName)
     if not file then
         return
     end
@@ -16,7 +16,7 @@ function PersistedTable:save(fileName, data)
 end
 
 function PersistedTable:read(fileName)
-    local file = getFileReader(fileName, true)
+    local file = getModStorage():reader(fileName)
     if not file then
         return {}
     end
