@@ -22,6 +22,7 @@ import se.krka.kahlua.vm.LuaClosure;
 import zombie.GameWindow;
 import zombie.Lua.LuaManager;
 import zombie.characters.IsoPlayer;
+import zombie.core.SpriteRenderer;
 import zombie.core.opengl.RenderThread;
 
 /**
@@ -35,6 +36,12 @@ import zombie.core.opengl.RenderThread;
  * is overdue it samples the stacks of the game thread and the render thread, plus the Lua function
  * Kahlua is running, until the frame ends. A frame that ends past the hitch threshold becomes a
  * report, and the samples of any other frame are dropped.
+ *
+ * <p>The render thread gets its own clock, because it can stall inside a frame the game thread
+ * finishes on time, and that stall stops every generated frame. The watchdog queues a probe on the
+ * render thread's invoke queue and wakes it the way a frame pacer does. The time until the probe
+ * runs is how long a generated frame would have waited. A wait past {@link
+ * #RENDER_THRESHOLD_PROPERTY} becomes a {@code RENDER} report, sampled while the probe waited.
  *
  * <p>Stack samples cannot see a stall the JVM itself causes, so {@link HitchJfrEvents} streams GC
  * cycles, allocation stalls, safepoint operations, lock waits and slow file I/O. A report waits
@@ -50,7 +57,11 @@ public final class HitchMonitor {
     /** A frame is a hitch at this length or at {@link #TYPICAL_MULTIPLE} typical frames. */
     public static final String THRESHOLD_PROPERTY = "storm.client.hitches.thresholdMs";
 
+    /** A render thread that leaves a probe waiting this long is stalled. */
+    public static final String RENDER_THRESHOLD_PROPERTY = "storm.client.hitches.renderThresholdMs";
+
     static final long DEFAULT_THRESHOLD_MS = 50L;
+    static final long DEFAULT_RENDER_THRESHOLD_MS = 8L;
     static final double TYPICAL_MULTIPLE = 2.0;
 
     private static final long FAST_SAMPLE_MS = 2L;
@@ -74,7 +85,18 @@ public final class HitchMonitor {
     private static final long THRESHOLD_NANOS =
             Math.max(1L, Long.getLong(THRESHOLD_PROPERTY, DEFAULT_THRESHOLD_MS)) * 1_000_000L;
 
+    private static final long RENDER_THRESHOLD_NANOS =
+            Math.max(1L, Long.getLong(RENDER_THRESHOLD_PROPERTY, DEFAULT_RENDER_THRESHOLD_MS))
+                    * 1_000_000L;
+
+    /** The render clock runs only while a game frame has ended this recently. */
+    private static final long IN_GAME_NANOS = 1_000_000_000L;
+
     private static final ConcurrentLinkedQueue<long[]> FINISHED = new ConcurrentLinkedQueue<>();
+
+    private static volatile long probeRanNanos;
+    private static final Runnable RENDER_PROBE = () -> probeRanNanos = System.nanoTime();
+    private static long probeQueuedNanos;
 
     private static volatile long frameStartNanos;
     private static volatile double typicalFrameNanos;
@@ -116,8 +138,10 @@ public final class HitchMonitor {
         watchdog.setDaemon(true);
         watchdog.start();
         LOGGER.info(
-                "Hitch monitor started, threshold {} ms, reports in {}/storm/hitches.log",
+                "Hitch monitor started, threshold {} ms, render threshold {} ms, reports in"
+                        + " {}/storm/hitches.log",
                 THRESHOLD_NANOS / 1_000_000L,
+                RENDER_THRESHOLD_NANOS / 1_000_000L,
                 StormFileLoggerFactory.LOG_HOME);
     }
 
@@ -149,6 +173,11 @@ public final class HitchMonitor {
      * Moving average of frame time. One frame moves it by at most 5%, so a hitch barely shifts it
      * and a lasting slowdown still becomes the new normal within a few seconds.
      */
+    /** Render sampling starts a third of the way to the render threshold. */
+    static long renderSampleAfter(long renderThresholdNanos) {
+        return Math.max(4_000_000L, renderThresholdNanos / 3);
+    }
+
     static double nextTypical(double typicalNanos, long durationNanos) {
         if (typicalNanos <= 0.0) {
             return durationNanos;
@@ -174,30 +203,36 @@ public final class HitchMonitor {
         }
 
         List<Sample> samples = new ArrayList<>();
+        List<Sample> renderSamples = new ArrayList<>();
         List<Pending> pending = new ArrayList<>();
         long sleepMs = FAST_SAMPLE_MS;
         while (true) {
             try {
                 Thread.sleep(sleepMs);
-                sleepMs = step(samples, pending);
+                sleepMs = step(samples, renderSamples, pending);
             } catch (InterruptedException e) {
                 return;
             } catch (Throwable t) {
                 LOGGER.error("Hitch monitor step failed", t);
                 samples.clear();
+                renderSamples.clear();
+                probeQueuedNanos = 0L;
                 sleepMs = 1000L;
             }
         }
     }
 
-    private static long step(List<Sample> samples, List<Pending> pending) {
+    private static long step(
+            List<Sample> samples, List<Sample> renderSamples, List<Pending> pending) {
         long now = System.nanoTime();
 
         long[] hitch;
         while ((hitch = FINISHED.poll()) != null) {
-            String report = describe(hitch[0], hitch[1], hitch[2], samples);
+            String report = describe(false, hitch[0], hitch[1], hitch[2], samples);
             pending.add(new Pending(now + JFR_SETTLE_NANOS, hitch[0], hitch[1], report));
         }
+
+        boolean sampleRender = probeRender(now, renderSamples, pending);
 
         // beat() queues a hitch before it opens the next frame, so reading the frame start first
         // keeps the samples of a hitch that is queued between the two reads
@@ -209,16 +244,23 @@ public final class HitchMonitor {
         long sleepMs = FAST_SAMPLE_MS;
         long overdue = now - start;
         long sampleAfter = Math.max(MIN_SAMPLE_AFTER_NANOS, (long) (1.5 * typicalFrameNanos));
-        if (start != 0L && overdue >= sampleAfter && overdue < MAX_FRAME_NANOS) {
-            if (samples.size() < MAX_SAMPLES) {
-                Sample sample = capture(now);
-                if (sample != null) {
+        boolean sampleGame = start != 0L && overdue >= sampleAfter && overdue < MAX_FRAME_NANOS;
+        boolean wantGame = sampleGame && samples.size() < MAX_SAMPLES;
+        boolean wantRender = sampleRender && renderSamples.size() < MAX_SAMPLES;
+        if (wantGame || wantRender) {
+            Sample sample = capture(now);
+            if (sample != null) {
+                if (wantGame) {
                     samples.add(sample);
                 }
+                if (wantRender) {
+                    renderSamples.add(sample);
+                }
             }
-            if (samples.size() >= FAST_SAMPLES) {
-                sleepMs = SLOW_SAMPLE_MS;
-            }
+        }
+        if ((sampleGame && samples.size() >= FAST_SAMPLES)
+                || (sampleRender && renderSamples.size() >= FAST_SAMPLES)) {
+            sleepMs = SLOW_SAMPLE_MS;
         }
 
         for (int i = pending.size() - 1; i >= 0; i--) {
@@ -229,6 +271,43 @@ public final class HitchMonitor {
             }
         }
         return sleepMs;
+    }
+
+    /**
+     * Settles the open render probe and queues the next one. Returns true while the open probe has
+     * waited long enough to sample.
+     */
+    private static boolean probeRender(
+            long now, List<Sample> renderSamples, List<Pending> pending) {
+        long queued = probeQueuedNanos;
+        if (queued != 0L) {
+            long ran = probeRanNanos;
+            if (ran == 0L) {
+                return now - queued >= renderSampleAfter(RENDER_THRESHOLD_NANOS);
+            }
+            probeQueuedNanos = 0L;
+            if (ran - queued >= RENDER_THRESHOLD_NANOS) {
+                String report = describe(true, queued, ran, 0L, renderSamples);
+                pending.add(new Pending(now + JFR_SETTLE_NANOS, queued, ran, report));
+            }
+            renderSamples.clear();
+        }
+
+        long frameStart = frameStartNanos;
+        if (frameStart == 0L
+                || now - frameStart > IN_GAME_NANOS
+                || GameWindow.gameThreadExited
+                || !RenderThread.isRunning()) {
+            return false;
+        }
+        probeRanNanos = 0L;
+        probeQueuedNanos = System.nanoTime();
+        RenderThread.queueInvokeOnRenderContext(RENDER_PROBE);
+        SpriteRenderer renderer = SpriteRenderer.instance;
+        if (renderer != null) {
+            renderer.notifyRenderStateQueue();
+        }
+        return false;
     }
 
     private static @Nullable Sample capture(long now) {
@@ -297,7 +376,8 @@ public final class HitchMonitor {
         return media >= 0 ? path.substring(media) : path;
     }
 
-    private static String describe(long start, long end, long typical, List<Sample> samples) {
+    private static String describe(
+            boolean renderStall, long start, long end, long typical, List<Sample> samples) {
         List<StackTraceElement[]> game = new ArrayList<>();
         List<StackTraceElement[]> render = new ArrayList<>();
         Map<String, Integer> luaLeaf = new HashMap<>();
@@ -320,14 +400,24 @@ public final class HitchMonitor {
         int total = game.size();
 
         StringBuilder sb = new StringBuilder(4096);
-        sb.append(
-                String.format(
-                        Locale.ROOT,
-                        "HITCH %d ms typical=%.1f ms game=%s render=%s",
-                        (end - start) / 1_000_000L,
-                        typical / 1e6,
-                        dominant(gameTree),
-                        dominant(renderTree)));
+        if (renderStall) {
+            sb.append(
+                    String.format(
+                            Locale.ROOT,
+                            "RENDER %d ms render=%s game=%s",
+                            (end - start) / 1_000_000L,
+                            dominant(renderTree),
+                            dominant(gameTree)));
+        } else {
+            sb.append(
+                    String.format(
+                            Locale.ROOT,
+                            "HITCH %d ms typical=%.1f ms game=%s render=%s",
+                            (end - start) / 1_000_000L,
+                            typical / 1e6,
+                            dominant(gameTree),
+                            dominant(renderTree)));
+        }
         String topLua = top(luaLeaf, total, 1);
         if (!topLua.isEmpty()) {
             sb.append(" lua=").append(topLua.trim());
@@ -346,13 +436,20 @@ public final class HitchMonitor {
                         runtime.maxMemory() >> 20,
                         total));
         if (total == 0) {
-            sb.append("\n  no samples, the frame ended before sampling started");
+            sb.append("\n  no samples, the stall ended before sampling started");
             return sb.toString();
         }
-        sb.append("\n  game thread");
-        printTree(sb, gameTree, total);
-        sb.append("\n  render thread");
-        printTree(sb, renderTree, total);
+        if (renderStall) {
+            sb.append("\n  render thread");
+            printTree(sb, renderTree, total);
+            sb.append("\n  game thread");
+            printTree(sb, gameTree, total);
+        } else {
+            sb.append("\n  game thread");
+            printTree(sb, gameTree, total);
+            sb.append("\n  render thread");
+            printTree(sb, renderTree, total);
+        }
         if (!luaLeaf.isEmpty()) {
             sb.append("\n  lua running function").append(top(luaLeaf, total, MAX_LUA_LINES));
             sb.append("\n  lua event callback").append(top(luaRoot, total, MAX_LUA_LINES));
@@ -376,7 +473,7 @@ public final class HitchMonitor {
                             (event.startEpochNanos() - from) / 1_000_000L,
                             event.text()));
         }
-        return sb.length() == 0 ? "" : "\n  jvm events (offset from frame start)" + sb;
+        return sb.length() == 0 ? "" : "\n  jvm events (offset from report start)" + sb;
     }
 
     private static String position() {

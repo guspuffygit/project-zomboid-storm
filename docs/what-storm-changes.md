@@ -209,7 +209,9 @@ enables Storm-core client Java features:
   to `storm/hitches.log` for every in-game frame that runs far longer than the
   frames around it. A report holds call trees of the game and render threads,
   the Lua function that was running, and the GC, lock and file I/O events
-  inside the frame. No bytecode patch. See
+  inside the frame. It also reports render-thread stalls that block generated
+  frames, timed by a probe on the render thread's invoke queue. No bytecode
+  patch. See
   [Hitch monitor](launcher.md#hitch-monitor).
 - **Model shader cache** — `Model.CreateShader` resolves a model's shader
   with a blocking call to the render thread, and the render thread runs every

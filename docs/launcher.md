@@ -672,6 +672,7 @@ frame that runs far longer than the frames around it. Reports go to
 | Frame clock | `OnTickEvenPaused` fires once per in-game frame on the game thread. The gap between two of them is one frame. |
 | Hitch rule | A frame is a hitch at 50 ms or twice the typical frame, whichever is longer. `-Dstorm.client.hitches.thresholdMs=<n>` changes the 50. The typical frame is a moving average, so a lasting slowdown stops counting as a hitch. |
 | Stack samples | A watchdog thread samples the game thread (`MainThread`) and the render thread (`main`) every 2 ms, and only while a frame is at least 20 ms and 1.5 typical frames in. Frames on time cost one clock read. |
+| Render clock | The render thread can stall inside a game frame that ends on time, and that stall stops every generated frame. While in game, the watchdog queues a probe on the render thread's invoke queue and wakes the thread the way a frame pacer does. A probe that waits 8 ms or longer becomes a `RENDER` report. `-Dstorm.client.hitches.renderThresholdMs=<n>` changes the 8. Sampling starts at a third of the threshold and no earlier than 4 ms. |
 | Lua frames | Each sample taken inside Kahlua also records the running Lua function and the event callback it started from, with the workshop id and mod path. |
 | JVM events | An in-process JFR stream keeps GC cycles, GC pauses, ZGC allocation stalls, safepoint operations, lock waits, waits and sleeps on the two frame threads, file reads and writes over 5 ms, long JIT compiles, and CPU load. A report lists the events inside its frame. |
 
@@ -679,6 +680,12 @@ Each report starts with one line that can be counted with `grep`:
 
 ```
 HITCH 212 ms typical=6.9 ms game=IsoChunk.doLoadGridsquare(71%) render=SpriteRenderer.waitForReadyState(96%) lua=... luaEvent=... pos=10712,9844,0 heap=1432/3072MB samples=88
+```
+
+A render stall starts with its own line:
+
+```
+RENDER 48 ms render=TextureID.generateHwId(82%) game=SpriteRenderer.pushFrameDown(60%) pos=10712,9844,0 heap=1432/3072MB samples=19
 ```
 
 `game=` and `render=` name the deepest frame that holds at least half of that

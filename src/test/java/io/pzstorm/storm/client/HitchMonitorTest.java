@@ -40,6 +40,12 @@ class HitchMonitorTest {
     }
 
     @Test
+    void renderSamplingStartsAThirdOfTheWayToTheThreshold() {
+        assertEquals(11 * MS, HitchMonitor.renderSampleAfter(33 * MS));
+        assertEquals(4 * MS, HitchMonitor.renderSampleAfter(6 * MS));
+    }
+
+    @Test
     void oneHitchBarelyMovesTheTypicalFrame() {
         double typical = HitchMonitor.nextTypical(0.0, 10 * MS);
         assertEquals(10.0 * MS, typical);
