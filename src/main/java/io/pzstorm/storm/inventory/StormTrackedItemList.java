@@ -2,6 +2,7 @@ package io.pzstorm.storm.inventory;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.NoSuchElementException;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 
@@ -14,10 +15,13 @@ import java.util.function.UnaryOperator;
  *
  * <p>Every public mutator {@code ArrayList} exposes is overridden; the iterator and list-iterator
  * removal/insertion paths and {@code subList().clear()} funnel into {@code remove(int)}, {@code
- * add(int, E)}, {@code set} and {@code removeRange}, which are covered. Ordering-only operations
- * ({@code sort}, capacity hints) are weight-neutral and left alone. Kahlua dispatches Lua calls on
- * the returned list through {@code ArrayList}'s exposed metatable (class metatable lookup walks
- * superclasses), so Lua {@code getItems():size()} / {@code get(i)} keep working.
+ * add(int, E)}, {@code set} and {@code removeRange}, which are covered. Java 21's {@code
+ * removeFirst}/{@code removeLast} bypass {@code remove(int)} in {@code ArrayList}, so they are
+ * routed back through it here; {@code addFirst}/{@code addLast} already call the covered adds.
+ * Ordering-only operations ({@code sort}, capacity hints) are weight-neutral and left alone. Kahlua
+ * dispatches Lua calls on the returned list through {@code ArrayList}'s exposed metatable (class
+ * metatable lookup walks superclasses), so Lua {@code getItems():size()} / {@code get(i)} keep
+ * working.
  */
 public class StormTrackedItemList<E> extends ArrayList<E> {
 
@@ -75,6 +79,22 @@ public class StormTrackedItemList<E> extends ArrayList<E> {
         E removed = super.remove(index);
         onMutate();
         return removed;
+    }
+
+    @Override
+    public E removeFirst() {
+        if (isEmpty()) {
+            throw new NoSuchElementException();
+        }
+        return remove(0);
+    }
+
+    @Override
+    public E removeLast() {
+        if (isEmpty()) {
+            throw new NoSuchElementException();
+        }
+        return remove(size() - 1);
     }
 
     @Override

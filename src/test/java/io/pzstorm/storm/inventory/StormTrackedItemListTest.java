@@ -2,6 +2,7 @@ package io.pzstorm.storm.inventory;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.pzstorm.storm.UnitTest;
@@ -10,6 +11,7 @@ import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 import java.util.ListIterator;
+import java.util.NoSuchElementException;
 import org.junit.jupiter.api.Test;
 
 /** Every content mutation path of {@link StormTrackedItemList} must report exactly once. */
@@ -54,6 +56,28 @@ class StormTrackedItemListTest implements UnitTest {
         list.clear(); // []
         assertEquals(13, list.mutations);
         assertTrue(list.isEmpty());
+    }
+
+    /** Java 21 {@code ArrayList} implements both without calling {@code remove(int)}. */
+    @Test
+    void sequencedEndMutatorsReportOnce() {
+        Counting list = new Counting(Arrays.asList("a", "b", "c"));
+        assertEquals("a", list.removeFirst());
+        assertEquals(1, list.mutations);
+        assertEquals("c", list.removeLast());
+        assertEquals(2, list.mutations);
+        list.addFirst("x");
+        list.addLast("y");
+        assertEquals(4, list.mutations);
+        assertEquals(Arrays.asList("x", "b", "y"), list);
+    }
+
+    @Test
+    void sequencedRemovalFromAnEmptyListThrowsWithoutReporting() {
+        Counting list = new Counting(new ArrayList<>());
+        assertThrows(NoSuchElementException.class, list::removeFirst);
+        assertThrows(NoSuchElementException.class, list::removeLast);
+        assertEquals(0, list.mutations);
     }
 
     @Test
