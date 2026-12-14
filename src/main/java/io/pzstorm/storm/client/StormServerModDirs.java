@@ -14,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -296,6 +297,7 @@ public final class StormServerModDirs {
     private static void apply(Map<String, String> dirs) throws ReflectiveOperationException {
         hoistServerItemFolders();
         admitPinnedFolders(dirs.values());
+        frontPinnedFolders(dirs.values());
         clearModCaches();
         Field mapField = ZomboidFileSystem.class.getDeclaredField("modIdToDir");
         mapField.setAccessible(true);
@@ -335,9 +337,8 @@ public final class StormServerModDirs {
      * find "…"} — which leaves Lua half-built and the client on a blank screen. Correcting the
      * order instead makes every consumer agree, so a later re-derivation is harmless.
      *
-     * <p>Only Steam-installed entries move. Staged workshop folders stay ahead of them and {@code
-     * Zomboid/mods} stays behind, so a locally staged or user mod still overrides the server's
-     * copy.
+     * <p>Only Steam-installed entries move here. {@link #frontPinnedFolders} then puts the pinned
+     * dirs ahead of everything else, staged folders included.
      */
     private static void hoistServerItemFolders() throws ReflectiveOperationException {
         List<Path> serverItems = serverItemFolders;
@@ -386,6 +387,53 @@ public final class StormServerModDirs {
                 "Hoisted {} server workshop mod folder(s) ahead of {} other installed folder(s)",
                 serverCopies.size(),
                 others.size());
+    }
+
+    /**
+     * Moves every pinned dir to the front of {@code ZomboidFileSystem.modFolders}, keeping relative
+     * order on both sides.
+     *
+     * <p>A {@code getModDetails} call for an id that is not installed re-reads every mod folder,
+     * and {@code readModInfo} replaces a cached {@code Mod} with any same-id copy that sits earlier
+     * in the folder list. Since 42.23 {@code getActivatedMods():contains(id)} makes that call, so
+     * mods trigger it mid-load. A staged {@code Zomboid/Workshop} copy ahead of the pinned dir then
+     * takes over the {@code ChooseGameInfo} entry while {@code modIdToDir} keeps the pin, and
+     * {@code LoadDirBase} dies on {@code couldn't find} for any file only the staged copy ships.
+     *
+     * @return how many dirs moved ahead of an unpinned folder
+     */
+    static int frontPinnedFolders(Collection<String> pinnedDirs)
+            throws ReflectiveOperationException {
+        Field foldersField = ZomboidFileSystem.class.getDeclaredField("modFolders");
+        foldersField.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        List<String> modFolders = (List<String>) foldersField.get(ZomboidFileSystem.instance);
+        if (modFolders == null) {
+            return 0;
+        }
+        Set<Path> pinned = new HashSet<>();
+        for (String dir : pinnedDirs) {
+            pinned.add(normalize(dir));
+        }
+        List<String> front = new ArrayList<>();
+        List<String> rest = new ArrayList<>();
+        int moved = 0;
+        for (String folder : modFolders) {
+            if (pinned.contains(normalize(folder))) {
+                front.add(folder);
+                if (!rest.isEmpty()) {
+                    moved++;
+                }
+            } else {
+                rest.add(folder);
+            }
+        }
+        if (moved > 0) {
+            modFolders.clear();
+            modFolders.addAll(front);
+            modFolders.addAll(rest);
+        }
+        return moved;
     }
 
     /**

@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Field;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,6 +18,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import zombie.ZomboidFileSystem;
+import zombie.gameStates.ChooseGameInfo;
 
 class StormServerModDirsTest {
 
@@ -199,6 +201,48 @@ class StormServerModDirsTest {
             field("modFolders").set(fs, savedFolders);
             field("cacheDir").set(fs, savedCache);
             fs.base.absoluteFile = savedBase;
+            ((zombie.util.ResettableLazyValue<?>) field("allowedPrefixes").get(fs)).reset();
+        }
+    }
+
+    @Test
+    void pinSurvivesAFolderRescanWhenAStagedCopyShadowsIt() throws Exception {
+        Path staged = modDir(tmp.resolve("staged/Tracker/Contents"), "Dupe", "common", "id=Dupe");
+        Path other = modDir(tmp.resolve("steam/111"), "Other", "common", "id=Other");
+        Path pinned = modDir(tmp.resolve("steam/222"), "Dupe", "common", "id=Dupe");
+        List<String> modFolders =
+                new ArrayList<>(List.of(staged.toString(), other.toString(), pinned.toString()));
+        ZomboidFileSystem fs = ZomboidFileSystem.instance;
+        Object savedFolders = field("modFolders").get(fs);
+        Object savedCache = field("cacheDir").get(fs);
+        ZomboidFileSystem.PZFolder base = fs.base;
+        File savedAbsolute = base.absoluteFile;
+        File savedCanonical = base.canonicalFile;
+        URI savedCanonicalUri = base.canonicalUri;
+        URI savedLowercaseUri = base.lowercaseUri;
+        try {
+            fs.resetModCaches();
+            field("modFolders").set(fs, modFolders);
+            field("cacheDir").set(fs, tmp.resolve("cache").toFile());
+            base.set(Files.createDirectories(tmp.resolve("game")).toFile());
+
+            assertEquals(1, StormServerModDirs.frontPinnedFolders(List.of(pinned.toString())));
+            assertEquals(
+                    List.of(pinned.toString(), staged.toString(), other.toString()), modFolders);
+            fs.setModIdToDir("Dupe", pinned.toString());
+
+            assertEquals(pinned.toString(), ChooseGameInfo.getModDetails("Dupe").getDir());
+            // an id nobody ships forces vanilla to re-read every folder
+            ChooseGameInfo.getModDetails("NotInstalled");
+            assertEquals(pinned.toString(), ChooseGameInfo.getModDetails("Dupe").getDir());
+        } finally {
+            fs.resetModCaches();
+            field("modFolders").set(fs, savedFolders);
+            field("cacheDir").set(fs, savedCache);
+            base.absoluteFile = savedAbsolute;
+            base.canonicalFile = savedCanonical;
+            base.canonicalUri = savedCanonicalUri;
+            base.lowercaseUri = savedLowercaseUri;
             ((zombie.util.ResettableLazyValue<?>) field("allowedPrefixes").get(fs)).reset();
         }
     }
