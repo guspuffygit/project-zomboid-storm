@@ -2,6 +2,7 @@ package io.pzstorm.storm.popman;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.NoSuchElementException;
 
 /**
  * The worker's travelling groups, native {@code m_virtualZombies}. Every native writer that adds or
@@ -34,6 +35,22 @@ public final class PopManGroupList extends ArrayList<PopManGroup> {
     public PopManGroup remove(int index) {
         changed = true;
         return super.remove(index);
+    }
+
+    @Override
+    public PopManGroup removeFirst() {
+        if (isEmpty()) {
+            throw new NoSuchElementException();
+        }
+        return remove(0);
+    }
+
+    @Override
+    public PopManGroup removeLast() {
+        if (isEmpty()) {
+            throw new NoSuchElementException();
+        }
+        return remove(size() - 1);
     }
 
     @Override

@@ -88,6 +88,8 @@ public final class StormFastResetLua {
     /** Any ResetLua call consumes the pristine boot state, whether or not it was fast-pathed. */
     private static boolean resetLuaSeen;
 
+    private static volatile boolean lastResetWasFast;
+
     private StormFastResetLua() {}
 
     /**
@@ -97,6 +99,7 @@ public final class StormFastResetLua {
     public static boolean tryFastPath(String activeMods, String reason) {
         boolean pristine = !resetLuaSeen;
         resetLuaSeen = true;
+        lastResetWasFast = false;
         try {
             if (!elect(pristine, activeMods, reason)) {
                 return false;
@@ -110,11 +113,21 @@ public final class StormFastResetLua {
             LOGGER.info(
                     "Fast ResetLua completed in {} ms (skipped the full script/model reload)",
                     (System.nanoTime() - start) / 1_000_000L);
+            lastResetWasFast = true;
             return true;
         } catch (Throwable t) {
             LOGGER.error("Fast ResetLua failed — falling back to vanilla ResetLua", t);
             return false;
         }
+    }
+
+    /**
+     * True when the most recent ResetLua took the lite pass. The client then holds no script file
+     * groups, so a checksum mismatch cannot be traced to a file: the group walk compares animation
+     * groups against the server's script groups and names a file that is not at fault.
+     */
+    public static boolean lastResetWasFast() {
+        return lastResetWasFast;
     }
 
     private static boolean elect(boolean pristine, String activeMods, String reason) {
@@ -262,5 +275,6 @@ public final class StormFastResetLua {
     // test hook: election state must reset between tests
     static void resetForTests() {
         resetLuaSeen = false;
+        lastResetWasFast = false;
     }
 }

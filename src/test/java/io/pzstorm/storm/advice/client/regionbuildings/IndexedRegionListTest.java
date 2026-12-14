@@ -2,11 +2,13 @@ package io.pzstorm.storm.advice.client.regionbuildings;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.pzstorm.storm.UnitTest;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.NoSuchElementException;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
 
@@ -55,6 +57,30 @@ class IndexedRegionListTest implements UnitTest {
             assertEquals(plain.size(), indexed.size());
         }
         assertEquals(new HashSet<>(plain), new HashSet<>(indexed));
+    }
+
+    /** Java 21 {@code ArrayList} implements both without calling {@code remove(int)}. */
+    @Test
+    void sequencedRemovalDropsTheIndex() {
+        IndexedRegionList<Object> indexed = new IndexedRegionList<>();
+        Object first = new Object();
+        Object middle = new Object();
+        Object last = new Object();
+        indexed.add(first);
+        indexed.add(middle);
+        indexed.add(last);
+        assertTrue(indexed.contains(first));
+
+        assertEquals(first, indexed.removeFirst());
+        assertFalse(indexed.contains(first));
+        assertTrue(indexed.contains(last));
+
+        assertEquals(last, indexed.removeLast());
+        assertFalse(indexed.contains(last));
+        assertTrue(indexed.remove(middle));
+        assertTrue(indexed.isEmpty());
+        assertThrows(NoSuchElementException.class, indexed::removeFirst);
+        assertThrows(NoSuchElementException.class, indexed::removeLast);
     }
 
     @Test

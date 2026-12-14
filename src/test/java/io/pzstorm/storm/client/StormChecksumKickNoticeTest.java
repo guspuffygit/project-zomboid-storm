@@ -81,6 +81,27 @@ class StormChecksumKickNoticeTest {
     }
 
     @Test
+    void gateKickGetsTheRecordedCauseExactlyOnce() {
+        String kick = "You have been kicked from this server. invalid-checksum";
+        String cause = StormChecksumGuard.mismatchMessage(null, false);
+        String once = StormChecksumKickNotice.withGateNotice(kick, cause);
+
+        assertTrue(kick.contains(StormChecksumKickNotice.GATE_KICK_REASON));
+        assertTrue(once.startsWith(kick), "vanilla kick text must stay on top");
+        assertTrue(once.endsWith(cause));
+        assertSame(once, StormChecksumKickNotice.withGateNotice(once, cause));
+    }
+
+    @Test
+    void gateKickWithoutAKnownCausePointsAtTheLogs() {
+        String notice =
+                StormChecksumKickNotice.withGateNotice("AccessDenied invalid-checksum", null);
+
+        assertTrue(notice.contains("storm/main.log"));
+        assertEquals(-1, notice.indexOf("Storm has recorded"), "no file, so nothing to repair");
+    }
+
+    @Test
     void gameMediaIsRecognisedRegardlessOfSeparatorsAndCase() {
         assertTrue(
                 StormChecksumKickNotice.insideGameMedia(

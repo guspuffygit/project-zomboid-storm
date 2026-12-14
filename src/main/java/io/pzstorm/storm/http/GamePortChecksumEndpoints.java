@@ -2,6 +2,7 @@ package io.pzstorm.storm.http;
 
 import static io.pzstorm.storm.logging.StormLogger.LOGGER;
 
+import io.pzstorm.storm.connection.StormChecksumGate;
 import io.pzstorm.storm.connection.StormPacketDivert;
 import io.pzstorm.storm.connection.StormTcpSessionRegistry.Session;
 import io.pzstorm.storm.util.StormServerTaskQueue;
@@ -23,6 +24,8 @@ import zombie.network.packets.service.ChecksumPacket;
  * the server's reply packet in the same form. The vanilla {@link ChecksumPacket#parseServer} runs
  * on the main thread and still writes {@code connection.checksumState}, AntiCheat and userlog
  * entries, so kick timers and Storm's connection-stage metrics behave as on UDP.
+ *
+ * <p>{@code GET /storm/game/checksum/state} reports what that exchange left on the connection.
  */
 public class GamePortChecksumEndpoints {
 
@@ -67,6 +70,37 @@ public class GamePortChecksumEndpoints {
         } catch (Exception e) {
             LOGGER.error("Checksum exchange over TCP failed", e);
             event.send(500, "checksum exchange failed");
+        }
+    }
+
+    /**
+     * The outcome vanilla's player-connect gate would reach for this connection right now, as one
+     * of the {@link StormChecksumGate} outcome names. A Storm client asks once its own comparison
+     * reports success, so a join the server will refuse stops at the checksum stage with the cause
+     * on screen instead of at spawn with a bare {@code AccessDenied}.
+     */
+    @GameHttpEndpoint(path = "/storm/game/checksum/state", method = "GET")
+    public static void state(HttpRequestEvent event) throws IOException {
+        Session session = GamePortHandshakeEndpoints.requireSession(event);
+        if (session == null) {
+            return;
+        }
+        UdpConnection connection =
+                GamePortHandshakeEndpoints.requireConnection(
+                        event, session, Capability.LoginOnServer);
+        if (connection == null) {
+            return;
+        }
+        try {
+            String outcome =
+                    StormServerTaskQueue.submit(() -> StormChecksumGate.outcome(connection))
+                            .get(TASK_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            event.send(200, outcome);
+        } catch (TimeoutException e) {
+            event.send(503, "server busy");
+        } catch (Exception e) {
+            LOGGER.error("Checksum state lookup failed", e);
+            event.send(500, "checksum state lookup failed");
         }
     }
 

@@ -217,6 +217,7 @@ vanilla behavior, never a stuck client.
 | `StormLoginOverTcp` | Releases the held packet over UDP within 8 s |
 | `StormLoginQueueOverTcp` | 3 consecutive poll failures re-issue the UDP request; the mailbox replays captured messages over UDP, so the client keeps its queue place |
 | `StormChecksumOverTcp` | Resets the comparer to `Init`; the vanilla exchange starts from scratch |
+| `StormChecksumGuard` | No answer from `/storm/game/checksum/state` means the join continues as vanilla would; an exception in the guard is logged and ignored |
 | `StormRequestDataOverTcp` | Downloads all four payloads before applying any, so a mid-download failure touches no state |
 | `StormPlayerProfilesOverTcp` | Installs nothing; the vanilla method's own UDP path runs |
 | `StormChunksOverTcp` | Per-session breaker stops diverting; the requests still unanswered are re-issued over UDP under their original request numbers. A request the server left out of a 200 reply counts as a failure too. Every batch carries the session it was staged under, and a batch whose session is no longer current is dropped, never fetched or re-issued, so a reconnect cannot send the old connection's request numbers. A re-issue that throws keeps its unsent requests for up to 3 tries. Vanilla 42.20.4 has no per-request resend, only the 60 s no-progress abort |
@@ -234,6 +235,34 @@ already been consumed so nothing retries. `GameClientStartClientRetryPatch`
 re-runs the constructor up to 10 times, re-rolling the port each time, and fires
 `OnConnectFailed` when every draw fails or the failure was in `Connect` rather
 than the bind.
+
+**Checksum gate guard (42.23).** `GameServer.receivePlayerConnect` now kicks
+with `AccessDenied invalid-checksum` unless the connection's `checksumState` is
+`Done`. The client learns nothing before that kick, because it arrives after the
+whole world load and names no cause. `StormChecksumGuard` closes the gap from the
+client side in three places.
+
+- When the comparer settles on `Success`, the guard asks
+  `GET /storm/game/checksum/state`. On `mismatch` it turns the comparer to
+  `Failed` with a message that names the differing kinds (Lua, script,
+  animation), so the join stops at the checksum step. On `no_total` it sends the
+  totals once more over TCP and continues when the server accepts them.
+- A `Success` reached after a group walk is treated as a mismatch even without
+  an answer. The server starts a group walk only after it recorded a mismatch,
+  and nothing in the walk sets `Done`.
+- On a fast ResetLua join the client holds no script groups, so a group walk
+  compares the wrong groups and names a file that is not at fault. The guard
+  replaces that message, deletes the join checksum cache and the next join runs
+  the vanilla reload, which names the real file.
+
+The same check runs once more at `OnGameStart`, directly before
+`sendPlayerConnect`. It covers a join whose first check got no answer.
+`StormChecksumKickNotice` appends the recorded cause to the bare
+`invalid-checksum` kick text. Server side, `StormChecksumGate` counts every
+player-connect in `storm_checksum_gate_total{outcome}` and logs each refusal with
+its cause. The guard adds one advice on `NetChecksum.Comparer.update()`; Lua
+cannot see the comparer's state between `Success` and the loader thread reading
+it, so a cheaper tier does not work.
 
 **Loading watchdog.** `ClientLoadingWatchdog` samples `GameLoadingState.loader`,
 logs a heartbeat, and dumps loader plus main-thread stacks and the
@@ -329,6 +358,7 @@ when the game version bumps.
 | `LoginPacket.processServer`, `RequestDataPacket.largeFileBb`, `RequestDataManager.disconnect` | Login reply capture and the synthetic `FullData` frame |
 | `WorldStreamer.updateMain` / `receiveChunkPart` / `receiveNotRequired`, `RequestZipListPacket.write`, `NotRequiredInZipPacket.Result` order, `ServerMap.getChunkIsCorrupt`, `IsoChunk.validateByteBufferHeader` | Chunk diversion |
 | `NetChecksum.Comparer.beginCompare`, `ChecksumPacket.parse` / `parseServer` | Checksum exchange |
+| `NetChecksum.Comparer.update` / `state` / `error` / `currentIndex`, `ChecksumPacket.sendTotalChecksum`, total reply layout (`short 1` + three booleans), `UdpConnection.checksumState` / `checksumTime`, the gate in `GameServer.receivePlayerConnect`, `IngameState.enter` firing `OnGameStart` before `sendPlayerConnect`, `KickedPacket.getMessage` leaving `invalid-checksum` untranslated | Checksum gate guard, state endpoint, gate metric and kick notice |
 | `LoadingQueueState.update`, `QueuePacket` client format | Queue drain on the main thread |
 | `ClientPlayerDB.clientLoadNetworkPlayer`, `GameClient.GameLoadingRequestData` | Profile and payload fast paths |
 | `GameClient.playerConnectSent`, `GameClient.ip` / `port` / `connection` | Phase gate and dial target |
