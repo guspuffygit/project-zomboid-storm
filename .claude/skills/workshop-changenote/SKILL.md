@@ -101,3 +101,11 @@ java-mods, from `../project-zomboid-java-mod`, with one note file and one comman
 ./gradlew clean :<mod>:uploadWorkshop -Penv=prod -Pchangenote="$(cat <scratchpad>/java-mod-changenotes/<mod>.txt)"
 ```
 Never add a shared or universal note mechanism to the java-mod build. The user uploads mods one at a time.
+
+## Final step
+
+Copy the upload command to the user's clipboard with `pbcopy`, a function in `~/.commands.sh` that `~/.zshrc` sources and that wraps `clip.exe`. Quote the command so `$(cat ...)` stays unexpanded:
+```sh
+printf '%s' './gradlew clean spotlessApply installStorm publishToMavenLocal uploadWorkshop -Penv=prod -Pchangenote="$(cat <file>)"' | pbcopy
+```
+Copy one command per call. For java-mods, copy the next mod's command after the user runs the previous one.
