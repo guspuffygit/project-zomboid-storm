@@ -83,18 +83,14 @@ Built for 42.23.0 and Storm 2.17.0. It no longer runs on 42.22.2. No other chang
 
 ## Commands
 
-Storm, from this repo:
+Storm, from this repo, uploads to the Workshop and deploys to the CDN in one Gradle run:
 ```sh
-./gradlew clean spotlessApply installStorm publishToMavenLocal uploadWorkshop -Penv=prod -Pchangenote="$(cat <scratchpad>/storm-<version>-changenote.txt)"
+./gradlew clean spotlessApply installStorm publishToMavenLocal uploadWorkshop deployStormJar -Penv=prod -Pchangenote="$(cat <scratchpad>/storm-<version>-changenote.txt)"
 ```
+- Gradle runs `deployStormJar` after `uploadWorkshop`, so a failed Workshop upload stops the run before the CDN deploy.
 - The four `STORM_SIGN_*` variables and an `az login` must be live in the shell that runs it, or `signAgentlib` fails the build. Check the variables with `[ -n "$VAR" ]`, never by printing them.
 - After the upload, look for `Signed .../build/signed/agentlib.dll as ... Sentient Simulations LLC` in the output.
 - `installStorm` fails with Permission denied while a client or server has the jar mapped. Stop it first.
-
-Storm CDN, as a separate command with no note:
-```sh
-./gradlew deployStormJar
-```
 
 java-mods, from `../project-zomboid-java-mod`, with one note file and one command per mod:
 ```sh
@@ -106,6 +102,6 @@ Never add a shared or universal note mechanism to the java-mod build. The user u
 
 Copy the upload command to the user's clipboard with `pbcopy`, a function in `~/.commands.sh` that `~/.zshrc` sources and that wraps `clip.exe`. Quote the command so `$(cat ...)` stays unexpanded:
 ```sh
-printf '%s' './gradlew clean spotlessApply installStorm publishToMavenLocal uploadWorkshop -Penv=prod -Pchangenote="$(cat <file>)"' | pbcopy
+printf '%s' './gradlew clean spotlessApply installStorm publishToMavenLocal uploadWorkshop deployStormJar -Penv=prod -Pchangenote="$(cat <file>)"' | pbcopy
 ```
 Copy one command per call. For java-mods, copy the next mod's command after the user runs the previous one.
