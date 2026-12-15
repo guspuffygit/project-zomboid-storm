@@ -19,6 +19,8 @@ public final class LuaFileHooks {
             Map.of(
                     "lua/shared/Moveables/ISMoveableSpriteProps.lua",
                     "/lua/filehooks/shared/Moveables/ISMoveableSpriteProps.lua",
+                    "lua/shared/TimedActions/ISReadABook.lua",
+                    "/lua/filehooks/shared/TimedActions/ISReadABook.lua",
                     "lua/shared/TimedActions/Animals/ISPutAnimalInHutch.lua",
                     "/lua/filehooks/shared/TimedActions/Animals/ISPutAnimalInHutch.lua",
                     "lua/client/ISUI/Hutch/ISHutchMenu.lua",
