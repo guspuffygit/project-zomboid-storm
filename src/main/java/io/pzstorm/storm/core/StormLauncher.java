@@ -216,6 +216,12 @@ public class StormLauncher {
                 eventDispatcher
                         .getDeclaredMethod("registerEventHandler", Class.class)
                         .invoke(null, animalHeldInventory);
+
+                Class<?> hoursSurvivedSync =
+                        classLoader.loadClass("io.pzstorm.storm.patch.fixes.HoursSurvivedSync");
+                eventDispatcher
+                        .getDeclaredMethod("registerEventHandler", Class.class)
+                        .invoke(null, hoursSurvivedSync);
             }
 
             // Property name mirrors io.pzstorm.storm.client.LauncherAutoJoin.AUTOJOIN_FILE_PROPERTY
