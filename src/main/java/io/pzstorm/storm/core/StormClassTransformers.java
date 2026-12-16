@@ -61,6 +61,7 @@ import io.pzstorm.storm.patch.fixes.AnimalSyncRequestQueuePatch;
 import io.pzstorm.storm.patch.fixes.AnimalTrailerGrowReleasePatch;
 import io.pzstorm.storm.patch.fixes.AnimalWaterSourceFailoverPatch;
 import io.pzstorm.storm.patch.fixes.AnimalZoneContainmentPatch;
+import io.pzstorm.storm.patch.fixes.AnimalZoneNullJunctionsGuardPatch;
 import io.pzstorm.storm.patch.fixes.AnimationSetLockPatch;
 import io.pzstorm.storm.patch.fixes.AssetManagerSyncPatch;
 import io.pzstorm.storm.patch.fixes.BaseVehicleSavePatch;
@@ -782,6 +783,7 @@ public class StormClassTransformers {
             registerTransformer(new AnimalZoneContainmentPatch());
             registerTransformer(new AnimalIgnoredTroughExpiryPatch());
             registerTransformer(new AnimalWaterSourceFailoverPatch());
+            registerTransformer(new AnimalZoneNullJunctionsGuardPatch());
             registerTransformer(new SyncZonePacketSafehouseGuardPatch());
             registerTransformer(new SafehouseSpawnCenterFixPatch());
             registerTransformer(new PlayerHitPlayerPacketHitDamagePatch());
