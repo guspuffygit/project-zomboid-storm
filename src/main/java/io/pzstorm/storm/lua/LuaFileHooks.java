@@ -33,6 +33,15 @@ public final class LuaFileHooks {
     }
 
     /**
+     * True when RunLuaInternal would return the cached result for {@code filename} without running
+     * it. The reload paths remove the file from {@link LuaManager#loaded} first, so a reload is not
+     * cached.
+     */
+    public static boolean isCached(String filename) {
+        return LuaManager.loaded.contains(filename.replace('\\', '/'));
+    }
+
+    /**
      * Returns the hook to run after {@code filename}, or null. Files LuaManager has already loaded
      * return null because RunLuaInternal hands back the cached result without re-running them.
      */
@@ -44,7 +53,7 @@ public final class LuaFileHooks {
             String normalized = filename.replace('\\', '/');
             for (Map.Entry<String, String> hook : HOOKS.entrySet()) {
                 if (normalized.endsWith(hook.getKey())) {
-                    return LuaManager.loaded.contains(normalized) ? null : hook.getValue();
+                    return isCached(normalized) ? null : hook.getValue();
                 }
             }
         } catch (Throwable t) {

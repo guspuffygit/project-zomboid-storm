@@ -14,8 +14,8 @@ import net.bytebuddy.pool.TypePool;
 import zombie.ZomboidFileSystem;
 
 /**
- * Patches {@link zombie.Lua.LuaManager} to log Lua file loads via RunLuaInternal and to run {@link
- * LuaFileHooks} after the files they follow.
+ * Patches {@link zombie.Lua.LuaManager} to log each Lua file that RunLuaInternal executes and to
+ * run {@link LuaFileHooks} after the files they follow. A require() of a loaded file is not logged.
  */
 public class LuaManagerPatch extends StormClassTransformer {
 
@@ -39,7 +39,7 @@ public class LuaManagerPatch extends StormClassTransformer {
     public static class RunLuaInternalAdvice {
         @Advice.OnMethodEnter
         public static String onRunLuaInternal(@Advice.Argument(0) String filename) {
-            if (filename != null) {
+            if (filename != null && !LuaFileHooks.isCached(filename)) {
                 String absolutePath = ZomboidFileSystem.instance.resolveFileOrGUID(filename);
 
                 LOGGER.debug("[RunLuaInternal] Loading file: {}", absolutePath);
