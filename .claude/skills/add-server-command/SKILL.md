@@ -40,8 +40,6 @@ description: Add a new dedicated-server console command to Storm (a `CommandBase
    # run the server, then send the command
    ```
 
-   For running the server, see the `run-pz-server` skill.
-
 ## Tips
 
 - `@RequiredCapability` gates visibility. `Capability.DebugConsole` restricts to admins; pick a less-privileged one if regular players should see/use it.
