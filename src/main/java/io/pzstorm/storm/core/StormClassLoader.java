@@ -6,10 +6,16 @@ import com.google.common.collect.ImmutableSet;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.security.CodeSource;
+import java.security.ProtectionDomain;
+import java.security.cert.Certificate;
 import java.util.Arrays;
+import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.Nullable;
 
@@ -51,6 +57,9 @@ public class StormClassLoader extends ClassLoader {
 
     /** {@code URLClassLoader} responsible for loading mod classes and assets. */
     private URLClassLoader modResourceLoader;
+
+    /** One protection domain per jar or class directory that classes were defined from. */
+    private final Map<String, ProtectionDomain> protectionDomains = new ConcurrentHashMap<>();
 
     /** Runtime-added library jars; null until {@link #addLibraries} runs. */
     private volatile @Nullable URLClassLoader libraryLoader;
@@ -193,7 +202,10 @@ public class StormClassLoader extends ClassLoader {
             if (!isBlacklistedClass(name) && !isJdkRuntimeClass(name)) {
                 LOGGER.trace("Loading {} with StormClassLoader", name);
                 try {
-                    byte[] input = getRawClassByteArray(name);
+                    String classFileName = getClassFileName(name);
+                    URL resource = getResource(classFileName);
+                    byte[] input =
+                            resource == null ? new byte[0] : readAllBytes(resource.openStream());
 
                     if (StormBootstrap.hasLoaded()) {
                         input = StormBootstrap.applyAllTransformers(name, input);
@@ -202,7 +214,13 @@ public class StormClassLoader extends ClassLoader {
                         // package has to be created before we define the class
                         definePackageForName(name);
 
-                        clazz = defineClass(name, input, 0, input.length);
+                        clazz =
+                                defineClass(
+                                        name,
+                                        input,
+                                        0,
+                                        input.length,
+                                        protectionDomainFor(resource, classFileName));
                         if (clazz.getClassLoader() == this) {
                             LOGGER.trace("Successfully loaded {} with StormClassLoader", name);
                         } else
@@ -243,6 +261,45 @@ public class StormClassLoader extends ClassLoader {
         return inputStream == null ? parentClassLoader.getResourceAsStream(name) : inputStream;
     }
 
+    /**
+     * Returns the jar or class directory that holds the given class file, or {@code null} when the
+     * resource URL has another shape. Game code reads this back through {@code
+     * Class.getProtectionDomain().getCodeSource().getLocation()} (the game's {@code
+     * IntegrityReport} throws when it is null).
+     */
+    static @Nullable URL codeSourceLocation(URL resource, String classFileName) {
+        String external = resource.toExternalForm();
+        String location;
+        if ("jar".equals(resource.getProtocol())) {
+            int separator = external.indexOf("!/");
+            if (separator < 0) {
+                return null;
+            }
+            location = external.substring("jar:".length(), separator);
+        } else if ("file".equals(resource.getProtocol()) && external.endsWith(classFileName)) {
+            location = external.substring(0, external.length() - classFileName.length());
+        } else {
+            return null;
+        }
+        try {
+            return URI.create(location).toURL();
+        } catch (IllegalArgumentException | IOException e) {
+            return null;
+        }
+    }
+
+    private @Nullable ProtectionDomain protectionDomainFor(URL resource, String classFileName) {
+        URL location = codeSourceLocation(resource, classFileName);
+        if (location == null) {
+            return null;
+        }
+        return protectionDomains.computeIfAbsent(
+                location.toExternalForm(),
+                key ->
+                        new ProtectionDomain(
+                                new CodeSource(location, (Certificate[]) null), null, this, null));
+    }
+
     /** Converts the given class name to a file name. */
     @Contract(pure = true)
     private String getClassFileName(String name) {
@@ -258,7 +315,11 @@ public class StormClassLoader extends ClassLoader {
      * @throws IOException if an I/O error occurred while reading or writing to stream.
      */
     byte[] getRawClassByteArray(String name) throws IOException {
-        try (InputStream inputStream = getResourceAsStream(getClassFileName(name))) {
+        return readAllBytes(getResourceAsStream(getClassFileName(name)));
+    }
+
+    private static byte[] readAllBytes(@Nullable InputStream stream) throws IOException {
+        try (InputStream inputStream = stream) {
             if (inputStream == null) {
                 return new byte[0];
             }
