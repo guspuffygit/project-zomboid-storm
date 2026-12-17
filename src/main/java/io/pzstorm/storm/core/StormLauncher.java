@@ -314,6 +314,18 @@ public class StormLauncher {
                     LOGGER.error("Failed to start client loading watchdog", t);
                 }
 
+                try {
+                    Class<?> chunkLoadSlicer =
+                            classLoader.loadClass(
+                                    "io.pzstorm.storm.advice.chunkslice.ChunkLoadSlicer");
+                    eventDispatcher
+                            .getDeclaredMethod("registerEventHandler", Class.class)
+                            .invoke(null, chunkLoadSlicer);
+                } catch (Throwable t) {
+                    // a part-loaded chunk then keeps the old world in memory until the next join
+                    LOGGER.error("Failed to register the chunk load slicer", t);
+                }
+
                 List<String> prewarms = new ArrayList<>();
                 if (Boolean.getBoolean("storm.client.animsetpreload")) {
                     prewarms.add("io.pzstorm.storm.client.AnimSetFileWarmup");
