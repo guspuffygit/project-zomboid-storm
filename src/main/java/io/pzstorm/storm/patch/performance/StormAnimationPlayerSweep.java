@@ -4,25 +4,41 @@ import static io.pzstorm.storm.logging.StormLogger.LOGGER;
 
 import io.pzstorm.storm.event.core.SubscribeEvent;
 import io.pzstorm.storm.event.lua.EveryOneMinuteEvent;
+import io.pzstorm.storm.event.lua.OnMainMenuEnterEvent;
+import io.pzstorm.storm.event.lua.OnTickEvenPausedEvent;
 import io.pzstorm.storm.metrics.StormAnimationPlayerSweepMetrics;
 import java.lang.reflect.Field;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import zombie.characters.IsoGameCharacter;
+import zombie.characters.IsoPlayer;
+import zombie.characters.SurvivorDesc;
+import zombie.core.skinnedmodel.advancedanimation.AdvancedAnimator;
+import zombie.core.skinnedmodel.advancedanimation.AnimLayer;
+import zombie.core.skinnedmodel.advancedanimation.SubLayerSlot;
 import zombie.core.skinnedmodel.animation.AnimationPlayer;
 import zombie.iso.IsoCell;
+import zombie.iso.IsoGridSquare;
 import zombie.iso.IsoWorld;
+import zombie.network.GameClient;
 import zombie.network.GameServer;
 import zombie.network.statistics.counters.PoolCounter;
 import zombie.util.Pool;
 
 /**
- * Reclaims {@code AnimationPlayer} instances stranded in the pool by characters that left the world
- * and were never released.
+ * Stops the animation pools from keeping characters that left the world, on the server and on the
+ * client.
+ *
+ * <p>Two pools hold a character through the strong references in {@code Pool.PoolStacks.inUse}. The
+ * {@code AnimationPlayer} pool holds it through {@code AnimationPlayer.character}, and the {@code
+ * AnimLayer} pool holds it through {@code AnimLayer.character}. Both references have to go before
+ * the garbage collector can take the character.
  *
  * <p>{@code IsoGameCharacter.animPlayer} is pool-allocated lazily by {@code getAnimationPlayer()}
  * and returned only by {@code releaseAnimationPlayer()}. Neither {@code
@@ -80,23 +96,69 @@ import zombie.util.Pool;
  * puts it on the main thread, the only thread that mutates the cell membership it reads and the
  * {@code RecentlyRemoved} list it drains.
  *
- * <p>Server-only, and any throwable latches the sweep off permanently.
+ * <p><b>Animation layers.</b> {@code AdvancedAnimator.init()} allocates a root layer for every
+ * character and vanilla never releases it. {@code AdvancedAnimator} uses the root layer without
+ * null checks and a character can come back as the same object, so the sweep leaves the layer with
+ * its animator and only takes it out of the pool's in-use set. The character then owns the layer
+ * like any other object. Nothing may release that layer afterwards, because {@code Pool.release}
+ * throws for an item that is not in use. Sublayers go back to their pool, because vanilla drops and
+ * rebuilds those itself.
+ *
+ * <p><b>Descriptors.</b> Every {@code SurvivorDesc} adds itself to {@code
+ * IsoWorld.survivorDescriptors} and points back at its character. The game clears that map only
+ * when a world loads and never reads it, so the sweep takes the character's descriptor out.
+ *
+ * <p><b>On the client</b> the sweep also leaves alone local players and every player the server
+ * still lists. A character that still has a model is only handed to {@code ModelManager} for
+ * removal, and a later sweep reclaims it once the render thread is done with the model. Age counts
+ * from the first sweep that saw the character absent, because an animal that came back keeps its
+ * old removal stamp. The work is spread over frames, at most {@link #FRAME_BUDGET_NANOS} each.
+ * Models drawn in the UI, mannequins and corpse renders belong to {@code AnimatedModel}, which is
+ * not a character, so the sweep never sees them.
+ *
+ * <p>Any throwable turns the sweep off for the session.
  */
 public final class StormAnimationPlayerSweep {
 
     /**
-     * Storm-observed absence clock for characters vanilla never stamped. Rebuilt every sweep, so a
-     * character that returns to the world loses its entry and starts the grace period over.
+     * When the sweep first saw each absent character. Rebuilt every sweep, so a character that
+     * returns to the world loses its entry and starts the grace period over.
      */
     private static Map<IsoGameCharacter, Long> firstSeenOutOfWorld = new IdentityHashMap<>();
 
-    private static Field poolField;
+    static final long FRAME_BUDGET_NANOS = 250_000L;
+
+    private static final int SCAN_BATCH = 16;
+
+    private static final ArrayDeque<IsoGameCharacter> PENDING = new ArrayDeque<>();
+
+    private static final Map<String, Integer> RECLAIMED = new HashMap<>();
+
+    private static List<Object> scan;
+
+    private static int scanIndex;
+
+    private static Map<IsoGameCharacter, Long> nextFirstSeen;
+
+    private static int stranded;
+
+    private static boolean trustRemovalStamp;
+
+    private static long scanMs;
+
+    private static long scanGraceMs;
+
+    private static Field playerPoolField;
+
+    private static Field layerPoolField;
+
+    private static Field subLayersField;
+
+    private static Field poolStacksField;
 
     private static Field animPlayerField;
 
     private static Field counterStacksField;
-
-    private static Field inUseField;
 
     private static Field lockField;
 
@@ -133,128 +195,251 @@ public final class StormAnimationPlayerSweep {
         sweep();
     }
 
-    public static void sweep() {
-        if (failed || !StormAnimationPlayerSweepConfig.isEnabled() || !GameServer.server) {
+    @SubscribeEvent
+    public static void onFrame(OnTickEvenPausedEvent event) {
+        if (!isBusy()) {
             return;
         }
-        if (!intervalElapsed()) {
+        try {
+            if (currentCell() == null) {
+                forgetCharacters();
+                return;
+            }
+            work(StormAnimationPlayerSweep::isAlive, FRAME_BUDGET_NANOS);
+        } catch (Throwable t) {
+            disable(t);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onMainMenuEnter(OnMainMenuEnterEvent event) {
+        forgetCharacters();
+    }
+
+    public static void sweep() {
+        if (failed
+                || !StormAnimationPlayerSweepConfig.isEnabled()
+                || isBusy()
+                || !intervalElapsed()) {
             return;
         }
         try {
             lastSweepNanos = System.nanoTime();
             everSwept = true;
 
-            IsoWorld world = IsoWorld.instance;
-            IsoCell cell = world == null ? null : world.getCell();
+            IsoCell cell = currentCell();
             if (cell == null) {
                 return;
             }
-            resolve();
 
             long now = System.currentTimeMillis();
             long graceMs = StormAnimationPlayerSweepConfig.graceMs();
-            reclaimOrphaned(cell, now, graceMs);
-            drainRecentlyRemoved(cell, now, graceMs);
+            startScan(GameServer.server, now, graceMs);
+            if (GameServer.server) {
+                work(StormAnimationPlayerSweep::isAlive, Long.MAX_VALUE);
+                drainRecentlyRemoved(cell, now, graceMs);
+            }
         } catch (Throwable t) {
-            failed = true;
-            LOGGER.error("StormAnimationPlayerSweep failed; disabling for this session", t);
+            disable(t);
         }
     }
 
-    private static void reclaimOrphaned(IsoCell cell, long nowMs, long graceMs) throws Exception {
-        Object[] snapshot = snapshotInUse();
-        if (snapshot == null) {
+    private static void disable(Throwable t) {
+        failed = true;
+        forgetCharacters();
+        LOGGER.error("StormAnimationPlayerSweep failed; disabling for this session", t);
+    }
+
+    private static boolean isBusy() {
+        return scan != null || !PENDING.isEmpty();
+    }
+
+    static void forgetCharacters() {
+        firstSeenOutOfWorld = new IdentityHashMap<>();
+        nextFirstSeen = null;
+        scan = null;
+        PENDING.clear();
+    }
+
+    /** Takes the snapshot that {@link #work} goes through. */
+    static void startScan(boolean useRemovalStamp, long nowMs, long graceMs)
+            throws ReflectiveOperationException {
+        resolve();
+        scan = snapshotInUse(playerPoolField);
+        StormAnimationPlayerSweepMetrics.setInUse(scan.size());
+        int players = scan.size();
+        scan.addAll(snapshotInUse(layerPoolField));
+        StormAnimationPlayerSweepMetrics.setLayersInUse(scan.size() - players);
+        scanIndex = 0;
+        stranded = 0;
+        nextFirstSeen = new IdentityHashMap<>();
+        trustRemovalStamp = useRemovalStamp;
+        scanMs = nowMs;
+        scanGraceMs = graceMs;
+    }
+
+    /** Finishes the scan, then reclaims what it found, until the budget is spent. */
+    static void work(Predicate<IsoGameCharacter> alive, long budgetNanos)
+            throws ReflectiveOperationException {
+        long start = System.nanoTime();
+        if (scan != null) {
+            while (scanIndex < scan.size()) {
+                visit(scan.get(scanIndex++), alive);
+                if (scanIndex % SCAN_BATCH == 0 && System.nanoTime() - start >= budgetNanos) {
+                    return;
+                }
+            }
+            scan = null;
+            firstSeenOutOfWorld = nextFirstSeen;
+            nextFirstSeen = null;
+            StormAnimationPlayerSweepMetrics.setStranded(stranded);
+            StormAnimationPlayerSweepMetrics.setOutOfWorld(
+                    firstSeenOutOfWorld.size() - PENDING.size());
+        }
+        reclaimPending(alive, start, budgetNanos);
+    }
+
+    private static void visit(Object item, Predicate<IsoGameCharacter> alive)
+            throws ReflectiveOperationException {
+        IsoGameCharacter chr;
+        if (item instanceof AnimationPlayer player) {
+            chr = player.getIsoGameCharacter();
+            if (chr != null && animPlayerField.get(chr) != player) {
+                stranded++;
+                return;
+            }
+        } else {
+            chr = ((AnimLayer) item).getVariableSource() instanceof IsoGameCharacter c ? c : null;
+        }
+        if (chr == null || alive.test(chr)) {
             return;
         }
-        StormAnimationPlayerSweepMetrics.setInUse(snapshot.length);
-
-        Map<IsoGameCharacter, Long> nextFirstSeen = new IdentityHashMap<>();
-        Map<String, Integer> reclaimed = new HashMap<>();
-        int stranded = 0;
-        for (Object o : snapshot) {
-            if (!(o instanceof AnimationPlayer)) {
-                continue;
-            }
-            AnimationPlayer animPlayer = (AnimationPlayer) o;
-            IsoGameCharacter chr = animPlayer.getIsoGameCharacter();
-            if (chr == null) {
-                continue;
-            }
-            if (animPlayerField.get(chr) != animPlayer) {
-                stranded++;
-                continue;
-            }
-            if (inWorld(cell, chr)) {
-                continue;
-            }
-            Long firstSeen = firstSeenOutOfWorld.get(chr);
-            if (firstSeen == null) {
-                firstSeen = nowMs;
-            }
-            nextFirstSeen.put(chr, firstSeen);
-
-            long ageMs = resolveAgeMs(chr.removedFromWorldMs, firstSeen, nowMs);
-            if (!isReclaimable(false, ageMs, graceMs)) {
-                continue;
-            }
-            String holder = chr.getClass().getSimpleName();
-            // Vanilla pairs every release with an animator reset (IsoZombie.resetForReuse,
-            // VirtualZombieManager.Reset, IsoPlayer.Reset): the layers' LiveAnimNodes hold the
-            // tracks that releasing the player returns to the AnimationTrack pool.
-            chr.getAdvancedAnimator().reset();
-            chr.releaseAnimationPlayer();
-            nextFirstSeen.remove(chr);
-            reclaimed.merge(holder, 1, Integer::sum);
+        Long firstSeen = firstSeenOutOfWorld.getOrDefault(chr, scanMs);
+        if (nextFirstSeen.putIfAbsent(chr, firstSeen) != null) {
+            return;
         }
-        firstSeenOutOfWorld = nextFirstSeen;
-        StormAnimationPlayerSweepMetrics.setStranded(stranded);
-        StormAnimationPlayerSweepMetrics.setOutOfWorld(nextFirstSeen.size());
+        long removedMs = trustRemovalStamp ? chr.removedFromWorldMs : 0L;
+        if (isReclaimable(false, resolveAgeMs(removedMs, firstSeen, scanMs), scanGraceMs)) {
+            PENDING.add(chr);
+        }
+    }
 
-        if (!reclaimed.isEmpty()) {
-            int total = 0;
-            for (Map.Entry<String, Integer> e : reclaimed.entrySet()) {
-                StormAnimationPlayerSweepMetrics.recordReclaimed(e.getKey(), e.getValue());
-                total += e.getValue();
+    private static void reclaimPending(
+            Predicate<IsoGameCharacter> alive, long startNanos, long budgetNanos)
+            throws ReflectiveOperationException {
+        IsoGameCharacter chr;
+        while ((chr = PENDING.poll()) != null) {
+            if (alive.test(chr)) {
+                firstSeenOutOfWorld.remove(chr);
+            } else if (!GameServer.server && hasModel(chr)) {
+                if (!isOnSquare(chr)) {
+                    chr.setSceneCulled(true);
+                }
+            } else {
+                reclaim(chr);
+                firstSeenOutOfWorld.remove(chr);
             }
+            if (System.nanoTime() - startNanos >= budgetNanos) {
+                break;
+            }
+        }
+        if (PENDING.isEmpty() && !RECLAIMED.isEmpty()) {
             LOGGER.info(
-                    "StormAnimationPlayerSweep: reclaimed {} orphaned animation players of {} in"
-                            + " use — {}",
-                    total,
-                    snapshot.length,
-                    reclaimed);
+                    "StormAnimationPlayerSweep: released characters that left the world from the"
+                            + " animation pools — {}",
+                    RECLAIMED);
+            RECLAIMED.clear();
         }
+    }
+
+    private static void reclaim(IsoGameCharacter chr) throws ReflectiveOperationException {
+        String holder = chr.getClass().getSimpleName();
+        AdvancedAnimator animator = chr.getAdvancedAnimator();
+        AnimLayer root = animator.getRootLayer();
+        String state = animator.getCurrentStateName();
+
+        // The layers' LiveAnimNodes hold tracks that belong to the animation player, and releasing
+        // them can allocate a player again, so the layers go first.
+        animator.reset();
+        List<?> subLayers = (List<?>) subLayersField.get(animator);
+        for (Object slot : subLayers) {
+            Pool.tryRelease((SubLayerSlot) slot);
+        }
+        subLayers.clear();
+
+        if (chr.hasAnimationPlayer()) {
+            chr.releaseAnimationPlayer();
+            StormAnimationPlayerSweepMetrics.recordReclaimed(holder, 1);
+        }
+        if (root != null) {
+            // The server applies an animator state only when the action state changes, so a
+            // character that comes back needs the state it left with.
+            if (state != null && animator.containsState(state)) {
+                root.transitionTo(animator.animSet.GetState(state));
+            }
+            if (detach(root)) {
+                StormAnimationPlayerSweepMetrics.recordLayerDetached(holder);
+            }
+        }
+        forgetDescriptor(chr);
+        RECLAIMED.merge(holder, 1, Integer::sum);
+    }
+
+    static void forgetDescriptor(IsoGameCharacter chr) {
+        SurvivorDesc desc = chr.getDescriptor();
+        if (desc != null && IsoWorld.instance != null) {
+            IsoWorld.instance.survivorDescriptors.remove(desc.getID(), desc);
+        }
+    }
+
+    private static boolean detach(AnimLayer layer) throws ReflectiveOperationException {
+        Pool.PoolStacks stacks = (Pool.PoolStacks) poolStacksField.get(layer.getPoolReference());
+        synchronized (lockField.get(stacks)) {
+            return stacks.getInUse().remove(layer);
+        }
+    }
+
+    static int pendingCount() {
+        return PENDING.size();
+    }
+
+    private static boolean hasModel(IsoGameCharacter chr) {
+        return chr.isAddedToModelManager()
+                || (chr.legsSprite != null && chr.legsSprite.modelSlot != null);
+    }
+
+    private static boolean isOnSquare(IsoGameCharacter chr) {
+        IsoGridSquare square = chr.getCurrentSquare();
+        return square != null && square.getMovingObjects().contains(chr);
     }
 
     /**
-     * Collects every checked-out player across every thread's stacks.
+     * Collects every checked-out item of a pool across every thread's stacks.
      *
      * <p>{@code Pool.getPoolStacks()} is a {@code ThreadLocal}, so reading it from the sweeping
-     * thread would only ever see that thread's own set — and would silently mint an empty one if
-     * the players were allocated elsewhere. {@code PoolCounter} keeps the set of every {@code
-     * PoolStacks} the pool has handed out, and {@code Pool.alloc} registers with it
-     * unconditionally, so the counter exists as soon as anything has been allocated and a null
-     * counter means there is nothing to sweep. Releasing across threads is safe: {@code
-     * Pool.release} takes the lock of the stacks the item was allocated from, not the caller's.
+     * thread would only ever see that thread's own set. {@code PoolCounter} keeps the set of every
+     * {@code PoolStacks} the pool has handed out, and {@code Pool.alloc} registers with it
+     * unconditionally, so a null counter means the pool has never allocated anything. Releasing
+     * across threads is safe, because {@code Pool.release} takes the lock of the stacks the item
+     * was allocated from.
      */
-    private static Object[] snapshotInUse() throws Exception {
-        Pool<?> pool = (Pool<?>) poolField.get(null);
-        PoolCounter counter = pool.getMonitoringPoolCounter();
+    private static List<Object> snapshotInUse(Field poolField) throws ReflectiveOperationException {
+        List<Object> items = new ArrayList<>();
+        PoolCounter counter = ((Pool<?>) poolField.get(null)).getMonitoringPoolCounter();
         if (counter == null) {
-            return null;
+            return items;
         }
         Set<?> allStacks = (Set<?>) counterStacksField.get(counter);
-        List<?> stacksList;
+        List<Object> stacksList;
         synchronized (allStacks) {
             stacksList = new ArrayList<>(allStacks);
         }
-
-        List<Object> players = new ArrayList<>();
         for (Object stacks : stacksList) {
             synchronized (lockField.get(stacks)) {
-                players.addAll((Set<?>) inUseField.get(stacks));
+                items.addAll(((Pool.PoolStacks) stacks).getInUse());
             }
         }
-        return players.toArray();
+        return items;
     }
 
     /**
@@ -265,7 +450,7 @@ public final class StormAnimationPlayerSweep {
      * dedicated server has never run it.
      */
     private static void drainRecentlyRemoved(IsoCell cell, long nowMs, long graceMs)
-            throws Exception {
+            throws ReflectiveOperationException {
         List<?> recentlyRemoved = (List<?>) recentlyRemovedField.get(null);
         int drained = 0;
         for (int i = recentlyRemoved.size() - 1; i >= 0; i--) {
@@ -293,6 +478,28 @@ public final class StormAnimationPlayerSweep {
         }
     }
 
+    private static IsoCell currentCell() {
+        IsoWorld world = IsoWorld.instance;
+        return world == null ? null : world.getCell();
+    }
+
+    private static boolean isAlive(IsoGameCharacter chr) {
+        return inWorld(currentCell(), chr) || (!GameServer.server && isClientPlayer(chr));
+    }
+
+    /** Local players, and remote players the server still lists for this client. */
+    static boolean isClientPlayer(IsoGameCharacter chr) {
+        if (!(chr instanceof IsoPlayer player)) {
+            return false;
+        }
+        for (IsoPlayer local : IsoPlayer.players) {
+            if (local == player) {
+                return true;
+            }
+        }
+        return GameClient.IDToPlayerMap.get(player.getOnlineID()) == player;
+    }
+
     /**
      * Warmed animals are parked out of their square but are deliberately kept in {@code
      * objectList}; the extra {@link StormCellWarmer#isWarmedAnimal} check makes the sweep
@@ -309,22 +516,25 @@ public final class StormAnimationPlayerSweep {
      * handler at launch does not pull {@code AnimationPlayer} and {@code IsoPlayer} — and their
      * static initializers — into the JVM before the game has started.
      */
-    private static void resolve() throws NoSuchFieldException {
+    private static void resolve() throws ReflectiveOperationException {
         if (resolved) {
             return;
         }
-        poolField = AnimationPlayer.class.getDeclaredField("s_pool");
-        poolField.setAccessible(true);
+        playerPoolField = AnimationPlayer.class.getDeclaredField("s_pool");
+        playerPoolField.setAccessible(true);
+        layerPoolField = AnimLayer.class.getDeclaredField("s_pool");
+        layerPoolField.setAccessible(true);
+        subLayersField = AdvancedAnimator.class.getDeclaredField("subLayers");
+        subLayersField.setAccessible(true);
+        poolStacksField = Pool.PoolReference.class.getDeclaredField("poolStacks");
+        poolStacksField.setAccessible(true);
         animPlayerField = IsoGameCharacter.class.getDeclaredField("animPlayer");
         animPlayerField.setAccessible(true);
         counterStacksField = PoolCounter.class.getDeclaredField("poolStacks");
         counterStacksField.setAccessible(true);
-        inUseField = Pool.PoolStacks.class.getDeclaredField("inUse");
-        inUseField.setAccessible(true);
         lockField = Pool.PoolStacks.class.getDeclaredField("lock");
         lockField.setAccessible(true);
-        recentlyRemovedField =
-                zombie.characters.IsoPlayer.class.getDeclaredField("RecentlyRemoved");
+        recentlyRemovedField = IsoPlayer.class.getDeclaredField("RecentlyRemoved");
         recentlyRemovedField.setAccessible(true);
         resolved = true;
     }

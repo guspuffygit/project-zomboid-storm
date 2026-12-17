@@ -9,11 +9,11 @@ package io.pzstorm.storm.patch.performance;
  * -Dstorm.animplayer.sweep=false} restores vanilla behavior.
  *
  * <p>{@code -Dstorm.animplayer.sweep.graceMs=<n>} (default {@value #DEFAULT_GRACE_MS}) is how long
- * a character must have been continuously out of the world before its animation player is
- * reclaimed. Vanilla's own deferred-removal windows are 5s, so the default is an order of magnitude
- * more patient: a character that is virtualized and re-realized inside the window is never touched.
- * The floor of {@value #MIN_GRACE_MS} keeps a mistyped override from reclaiming inside vanilla's
- * own window.
+ * a character must have been continuously out of the world before its animation player and layers
+ * are reclaimed. Vanilla's own deferred-removal windows are 5s, so the default is an order of
+ * magnitude more patient: a character that is virtualized and re-realized inside the window is
+ * never touched. The floor of {@value #MIN_GRACE_MS} keeps a mistyped override from reclaiming
+ * inside vanilla's own window.
  *
  * <p>{@code -Dstorm.animplayer.sweep.intervalMs=<n>} (default {@value #DEFAULT_INTERVAL_MS}) is the
  * minimum wall-clock gap between sweeps. {@code EveryOneMinuteEvent} is an in-game minute, which is

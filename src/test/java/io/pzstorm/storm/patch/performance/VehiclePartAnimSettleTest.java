@@ -364,7 +364,7 @@ class VehiclePartAnimSettleTest implements UnitTest {
     // ------------------------------------------------------------------ fixtures
 
     /** Root, a hinge (the door) and a tip, with two clips that move the hinge differently. */
-    private static Model fakeModel() throws Exception {
+    static Model fakeModel() throws Exception {
         List<Matrix4f> identity = new ArrayList<>();
         for (int i = 0; i < 3; i++) {
             identity.add(new Matrix4f());

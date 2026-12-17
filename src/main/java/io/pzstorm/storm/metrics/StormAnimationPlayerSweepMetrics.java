@@ -4,7 +4,7 @@ import io.prometheus.metrics.core.metrics.Counter;
 import io.prometheus.metrics.core.metrics.Gauge;
 
 /**
- * Prometheus instruments for Storm's orphaned-{@code AnimationPlayer} sweep (see {@code
+ * Prometheus instruments for Storm's sweep of the animation pools (see {@code
  * io.pzstorm.storm.patch.performance.StormAnimationPlayerSweep}).
  *
  * <ul>
@@ -16,6 +16,9 @@ import io.prometheus.metrics.core.metrics.Gauge;
  *       value means there is a second leak path to find.
  *   <li>{@code storm_animation_players_reclaimed_total} — players released back to the pool, by
  *       holder class.
+ *   <li>{@code storm_animation_layers_in_use} — {@code AnimLayer}s the pool still holds.
+ *   <li>{@code storm_animation_layers_detached_total} — root layers taken out of the pool's in-use
+ *       set, by holder class.
  *   <li>{@code storm_recently_removed_players} — size of {@code IsoPlayer.RecentlyRemoved}, which
  *       vanilla only drains client-side.
  *   <li>{@code storm_recently_removed_players_drained_total} — entries dropped from that list.
@@ -45,7 +48,7 @@ public final class StormAnimationPlayerSweepMetrics {
             Gauge.builder()
                     .name("storm_animation_players_out_of_world")
                     .help(
-                            "Checked-out AnimationPlayers held by characters that have left the"
+                            "Characters held by the animation pools that have left the"
                                     + " world but have not yet aged past"
                                     + " -Dstorm.animplayer.sweep.graceMs.")
                     .register(StormPrometheus.registry());
@@ -56,6 +59,22 @@ public final class StormAnimationPlayerSweepMetrics {
                     .help(
                             "AnimationPlayers released back to the pool because their character had"
                                     + " been continuously out of the world longer than"
+                                    + " -Dstorm.animplayer.sweep.graceMs.")
+                    .labelNames("holder")
+                    .register(StormPrometheus.registry());
+
+    private static final Gauge LAYERS_IN_USE =
+            Gauge.builder()
+                    .name("storm_animation_layers_in_use")
+                    .help("AnimLayer instances held by the pool's in-use sets across all threads.")
+                    .register(StormPrometheus.registry());
+
+    private static final Counter LAYERS_DETACHED =
+            Counter.builder()
+                    .name("storm_animation_layers_detached_total")
+                    .help(
+                            "Root AnimLayers taken out of the pool's in-use set because their"
+                                    + " character had been out of the world longer than"
                                     + " -Dstorm.animplayer.sweep.graceMs.")
                     .labelNames("holder")
                     .register(StormPrometheus.registry());
@@ -91,6 +110,14 @@ public final class StormAnimationPlayerSweepMetrics {
 
     public static void recordReclaimed(String holder, int count) {
         RECLAIMED.labelValues(holder).inc(count);
+    }
+
+    public static void setLayersInUse(int inUse) {
+        LAYERS_IN_USE.set(inUse);
+    }
+
+    public static void recordLayerDetached(String holder) {
+        LAYERS_DETACHED.labelValues(holder).inc();
     }
 
     public static void setRecentlyRemoved(int size) {

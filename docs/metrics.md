@@ -897,14 +897,16 @@ Compaction cost scales with the *old* capacity (the rehash walks every slot), no
 
 ### Animation player sweep (StormAnimationPlayerSweepMetrics)
 
-Orphaned `AnimationPlayer` reclaim, swept on the main thread by `StormAnimationPlayerSweep`. See the *Orphaned animation player reclaim* entry in [what-storm-changes.md](what-storm-changes.md) for the mechanism.
+Reclaims `AnimationPlayer`s and root `AnimLayer`s of characters that left the world. `StormAnimationPlayerSweep` runs on the main thread of the server and of the client. See the *Orphaned animation player reclaim* entry in [what-storm-changes.md](what-storm-changes.md) for the mechanism.
 
 | Name | Type | Labels | What |
 |------|------|--------|------|
 | `storm_animation_players_in_use` | Gauge | — | `AnimationPlayer`s checked out of the pool, across every thread's stacks. |
 | `storm_animation_players_stranded` | Gauge | — | Checked-out players whose character no longer points back at them. |
-| `storm_animation_players_out_of_world` | Gauge | — | Checked-out players whose character has left the world but has not yet aged past the grace period. |
+| `storm_animation_players_out_of_world` | Gauge | — | Characters held by either animation pool that have left the world but have not been reclaimed yet. |
 | `storm_animation_players_reclaimed_total` | Counter | `holder` | Players released, by holder class (`IsoAnimal`, `IsoPlayer`, ...). |
+| `storm_animation_layers_in_use` | Gauge | — | `AnimLayer`s held by the pool, across every thread's stacks. |
+| `storm_animation_layers_detached_total` | Counter | `holder` | Root layers taken out of the pool's in-use set, by holder class. |
 | `storm_recently_removed_players` | Gauge | — | Size of `IsoPlayer.RecentlyRemoved`, which vanilla drains only client-side. |
 | `storm_recently_removed_players_drained_total` | Counter | — | Entries dropped from that list by the sweep. |
 
@@ -915,6 +917,8 @@ Orphaned `AnimationPlayer` reclaim, swept on the main thread by `StormAnimationP
 `storm_animation_players_out_of_world` is the sweep's backlog: characters it has seen leave but not yet reclaimed. It should stay small and stable — roughly the churn of one grace period. A value that climbs sweep over sweep means holders are leaving the world faster than `graceMs` lets them be reclaimed, or that something keeps them out of `objectList` while still animating them.
 
 `storm_animation_players_stranded` should stay at 0. A non-zero value means an `AnimationPlayer` is held by the pool while its character references a different one — a leak path the sweep cannot reclaim through `releaseAnimationPlayer()`, and worth investigating rather than ignoring.
+
+`storm_animation_layers_in_use` should follow the number of characters in the world. Each character has one root layer and may have a few sublayers. A character that comes back after a reclaim keeps its detached root layer, so the gauge no longer counts that layer.
 
 ### Animal population and respawn (AnimalSpawnMetrics)
 

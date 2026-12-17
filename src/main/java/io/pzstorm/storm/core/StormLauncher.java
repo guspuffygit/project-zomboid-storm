@@ -200,8 +200,7 @@ public class StormLauncher {
                         .getDeclaredMethod("registerEventHandler", Class.class)
                         .invoke(null, loginQueueEarlyRelease);
 
-                // Reclaims AnimationPlayers stranded by characters that left the world; runs
-                // on the main-thread EveryOneMinuteEvent.
+                // Frees characters that left the world from the animation pools.
                 Class<?> animPlayerSweep =
                         classLoader.loadClass(
                                 "io.pzstorm.storm.patch.performance.StormAnimationPlayerSweep");
@@ -324,6 +323,18 @@ public class StormLauncher {
                 } catch (Throwable t) {
                     // a part-loaded chunk then keeps the old world in memory until the next join
                     LOGGER.error("Failed to register the chunk load slicer", t);
+                }
+
+                try {
+                    Class<?> animPlayerSweep =
+                            classLoader.loadClass(
+                                    "io.pzstorm.storm.patch.performance.StormAnimationPlayerSweep");
+                    eventDispatcher
+                            .getDeclaredMethod("registerEventHandler", Class.class)
+                            .invoke(null, animPlayerSweep);
+                } catch (Throwable t) {
+                    // characters that left the world then stay in memory; the game still runs
+                    LOGGER.error("Failed to register the animation pool sweep", t);
                 }
 
                 List<String> prewarms = new ArrayList<>();
