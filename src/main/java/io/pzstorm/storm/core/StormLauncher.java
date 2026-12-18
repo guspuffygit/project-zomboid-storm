@@ -314,6 +314,15 @@ public class StormLauncher {
                 }
 
                 try {
+                    classLoader
+                            .loadClass("io.pzstorm.storm.client.MainThreadStallWatchdog")
+                            .getDeclaredMethod("start")
+                            .invoke(null);
+                } catch (Throwable t) {
+                    LOGGER.error("Failed to start main thread stall watchdog", t);
+                }
+
+                try {
                     Class<?> chunkLoadSlicer =
                             classLoader.loadClass(
                                     "io.pzstorm.storm.advice.chunkslice.ChunkLoadSlicer");

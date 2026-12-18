@@ -414,6 +414,17 @@ enables Storm-core client Java features:
   next to the reap line. Detection only; a forced disconnect mid-load
   crashes the vanilla client.
 
+- **Main-thread stall diagnostics** — `MainThreadStallWatchdog` reads
+  `IsoCamera.frameState.frameCount`, which `GameWindow.frameStep` bumps once
+  per frame in every game state. After 30 s without a frame it dumps the
+  main and render threads, every blocked thread and the lock owners to
+  `storm/debug.log` and the vanilla DebugLog, then logs how long the stall
+  lasted once frames resume. This covers hangs inside a state change, such
+  as `IngameState.exit` on a server hop. Detection only, no patch.
+  Re-validate on a PZ update that `frameStep` still bumps `frameCount` and
+  that the game loop thread is still named `MainThread`. A join's `ResetLua`
+  runs inside one frame and trips the dump when it takes over 30 s.
+
 - **Server-item mod-dir pinning** — `io.pzstorm.storm.client.StormServerModDirs`
   (always registered on Storm clients). Vanilla resolves each mod id to a folder
   with a global first-wins walk over *every* installed workshop item, so a local
