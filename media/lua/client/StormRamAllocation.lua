@@ -2,6 +2,10 @@
 -- sizes the game's memory. A Storm client already runs the launcher, which chose the current size
 -- on purpose, so it only sees the popup when the server sends showRamAlloc, and the steps point at
 -- the launcher's Game memory setting.
+--
+-- A vanilla client also gets the setup steps right after the connect-time Lua reload, before the
+-- login queue and the world load. The join waits there until the player continues or quits.
+require("OptionScreens/ConnectToServer")
 require("ISUI/ISPanelJoypad")
 require("ISUI/ISButton")
 require("ISUI/ISLabel")
@@ -10,12 +14,14 @@ require("ISUI/ISTextEntryBox")
 require("ISUI/ISTickBox")
 require("PersistedTable")
 
-StormRamAllocation = {}
+StormRamAllocation = StormRamAllocation or {}
 
 local MODULE = "StormDiagnostics"
 local COMMAND = "ramAlloc"
 local COMMAND_SHOW_RAM_ALLOC = "showRamAlloc"
 local SETTINGS_FILE = "StormRamAllocationSettings.txt"
+local DONT_SHOW_LOW_RAM = "dontShowAgain"
+local DONT_SHOW_JOIN_NOTICE = "joinNoticeDontShowAgain"
 local LOW_RAM_THRESHOLD_GIB = 4
 local MB_PER_GIB = 1073
 
@@ -66,14 +72,14 @@ local function hasStorm()
     return type(Storm) == "table"
 end
 
-local function loadDontShowAgain()
+local function loadDontShowAgain(key)
     local settings = PersistedTable:read(SETTINGS_FILE)
-    return settings.dontShowAgain == "true"
+    return settings[key] == "true"
 end
 
-local function saveDontShowAgain()
+local function saveDontShowAgain(key)
     local settings = PersistedTable:read(SETTINGS_FILE)
-    settings.dontShowAgain = true
+    settings[key] = true
     PersistedTable:save(SETTINGS_FILE, settings)
 end
 
@@ -125,14 +131,27 @@ local function title(introKey, maxMb)
         .. " <LINE> "
 end
 
-local function launcherSetupText(maxMb, imageWidth)
-    return title("UI_Storm_LowRam_Intro", maxMb)
-        .. benefits()
+local function setupSteps(imageWidth)
+    return benefits()
         .. heading("UI_Storm_LowRam_StepsTitle")
         .. step(1, "UI_Storm_LowRam_Step1")
         .. imageTag(IMAGE_STEAM, imageWidth)
         .. step(2, "UI_Storm_LowRam_Step2")
         .. imageTag(IMAGE_LAUNCHER, imageWidth)
+end
+
+local function launcherSetupText(maxMb, imageWidth)
+    return title("UI_Storm_LowRam_Intro", maxMb) .. setupSteps(imageWidth)
+end
+
+local function joinNoticeText(imageWidth)
+    return " <SIZE:large> "
+        .. getText("UI_Storm_JoinNotice_Title")
+        .. " <LINE> <SIZE:medium> "
+        .. " <LINE> "
+        .. getText("UI_Storm_JoinNotice_Intro")
+        .. " <LINE> "
+        .. setupSteps(imageWidth)
 end
 
 local function launcherSettingsText(maxMb)
@@ -148,7 +167,7 @@ end
 
 local Panel = ISPanelJoypad:derive("StormRamAllocationPanel")
 
-function Panel:new(maxMb, launcherManaged)
+function Panel:new(maxMb, launcherManaged, onContinue)
     local screenW = getCore():getScreenWidth()
     local screenH = getCore():getScreenHeight()
     local w = math.min(MAX_WIDTH, screenW - 40)
@@ -161,6 +180,8 @@ function Panel:new(maxMb, launcherManaged)
     o.moveWithMouse = false
     o.maxMb = maxMb
     o.launcherManaged = launcherManaged
+    o.onContinue = onContinue
+    o.dontShowKey = onContinue and DONT_SHOW_JOIN_NOTICE or DONT_SHOW_LOW_RAM
     o.copyButtons = {}
     return o
 end
@@ -176,7 +197,8 @@ function Panel:createChildren()
         text = launcherSettingsText(self.maxMb)
     else
         local imageWidth = math.min(MAX_IMAGE_WIDTH, self.width - PAD * 2 - 60)
-        text = launcherSetupText(self.maxMb, imageWidth)
+        text = self.onContinue and joinNoticeText(imageWidth)
+            or launcherSetupText(self.maxMb, imageWidth)
     end
     local textHgt = self:addRichText(text, maxTextHgt)
 
@@ -200,10 +222,17 @@ function Panel:createChildren()
     self.tickBox:setWidthToFit()
     self:addChild(self.tickBox)
 
-    local closeText = getText("UI_Storm_LowRam_Close")
+    local closeText =
+        getText(self.onContinue and "UI_Storm_JoinNotice_Continue" or "UI_Storm_LowRam_Close")
     local closeWid = getTextManager():MeasureStringX(FONT, closeText) + 48
-    self.closeButton =
-        self:addButton(self.width - PAD - closeWid, y, closeWid, closeText, self.onClose)
+    local closeX = self.width - PAD - closeWid
+    self.closeButton = self:addButton(closeX, y, closeWid, closeText, self.onClose)
+
+    if self.onContinue then
+        local quitText = getText("UI_Storm_JoinNotice_Quit")
+        local quitWid = getTextManager():MeasureStringX(FONT, quitText) + 48
+        self:addButton(closeX - ROW_GAP - quitWid, y, quitWid, quitText, self.onQuit)
+    end
 end
 
 function Panel:addRichText(text, maxHgt)
@@ -267,9 +296,17 @@ end
 
 function Panel:onClose()
     if self.tickBox:isSelected(1) then
-        saveDontShowAgain()
+        saveDontShowAgain(self.dontShowKey)
     end
+    local onContinue = self.onContinue
     StormRamAllocation.hide()
+    if onContinue then
+        onContinue()
+    end
+end
+
+function Panel:onQuit()
+    getCore():quitToDesktop()
 end
 
 function Panel:update()
@@ -318,6 +355,7 @@ function Panel:onRightMouseUp()
 end
 
 local panel
+local joinNoticeShown = false
 
 function StormRamAllocation.show(maxMb, launcherManaged)
     StormRamAllocation.hide()
@@ -331,6 +369,20 @@ function StormRamAllocation.show(maxMb, launcherManaged)
     end
 end
 
+function StormRamAllocation.showJoinNotice(onContinue)
+    StormRamAllocation.hide()
+    panel = Panel:new(0, false, onContinue)
+    panel:initialise()
+    panel:addToUIManager()
+    panel:bringToTop()
+    joinNoticeShown = true
+    local joypadData = JoypadState.getMainMenuJoypad()
+    if joypadData then
+        panel.prevMenuFocus = joypadData.focus
+        joypadData.focus = panel
+    end
+end
+
 function StormRamAllocation.hide()
     if not panel then
         return
@@ -338,8 +390,43 @@ function StormRamAllocation.hide()
     if JoypadState.players[1] and getJoypadFocus(0) == panel then
         setJoypadFocus(0, panel.prevFocus)
     end
+    local menuJoypad = JoypadState.getMainMenuJoypad()
+    if menuJoypad and menuJoypad.focus == panel then
+        menuJoypad.focus = panel.prevMenuFocus
+    end
     panel:removeFromUIManager()
     panel = nil
+end
+
+local function holdJoinForNotice(connectScreen, vanillaOnConnected)
+    if hasStorm() or isCoopHost() or loadDontShowAgain(DONT_SHOW_JOIN_NOTICE) then
+        return false
+    end
+    StormRamAllocation.showJoinNotice(function()
+        vanillaOnConnected(connectScreen)
+    end)
+    return true
+end
+
+StormRamAllocation.vanillaOnConnected = StormRamAllocation.vanillaOnConnected
+    or ConnectToServer.OnConnected
+
+function ConnectToServer:OnConnected()
+    local vanillaOnConnected = StormRamAllocation.vanillaOnConnected
+    local ok, held = pcall(holdJoinForNotice, self, vanillaOnConnected)
+    if ok and held then
+        return
+    end
+    StormRamAllocation.hide()
+    vanillaOnConnected(self)
+end
+
+local function onDisconnect()
+    local wasHoldingJoin = panel and panel.onContinue
+    StormRamAllocation.hide()
+    if wasHoldingJoin and MainScreen.instance then
+        MainScreen.instance.bottomPanel:setVisible(true)
+    end
 end
 
 local function onTick()
@@ -359,7 +446,8 @@ local function onTick()
     })
 
     local lowRam = maxMb > 0 and maxMb / MB_PER_GIB < LOW_RAM_THRESHOLD_GIB
-    if lowRam and not hasStorm() and not loadDontShowAgain() then
+    local alreadyTold = joinNoticeShown or loadDontShowAgain(DONT_SHOW_LOW_RAM)
+    if lowRam and not hasStorm() and not alreadyTold then
         StormRamAllocation.show(maxMb, false)
     end
 end
@@ -382,4 +470,4 @@ end
 Events.OnTick.Add(onTick)
 Events.OnServerCommand.Add(onServerCommand)
 Events.OnMainMenuEnter.Add(StormRamAllocation.hide)
-Events.OnDisconnect.Add(StormRamAllocation.hide)
+Events.OnDisconnect.Add(onDisconnect)
