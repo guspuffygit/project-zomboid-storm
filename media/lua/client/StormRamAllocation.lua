@@ -135,8 +135,10 @@ local function title(introKey, maxMb)
         .. " <LINE> "
 end
 
-local function setupSteps(imageWidth)
+local function setupSteps(imageWidth, noteKey)
+    local note = noteKey and (" <LINE> " .. getText(noteKey) .. " <LINE> ") or ""
     return benefits()
+        .. note
         .. heading("UI_Storm_LowRam_StepsTitle")
         .. step(1, "UI_Storm_LowRam_Step1")
         .. imageTag(IMAGE_STEAM, imageWidth)
@@ -155,7 +157,7 @@ local function joinNoticeText(imageWidth)
         .. " <LINE> "
         .. getText("UI_Storm_JoinNotice_Intro")
         .. " <LINE> "
-        .. setupSteps(imageWidth)
+        .. setupSteps(imageWidth, "UI_Storm_JoinNotice_AdminNote")
 end
 
 local function launcherSettingsText(maxMb)

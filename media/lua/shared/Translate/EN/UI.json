@@ -25,6 +25,7 @@
   "UI_Storm_LowRam_DontShowAgain": "Don't show this again",
   "UI_Storm_JoinNotice_Title": "Is your game crashing when joining?",
   "UI_Storm_JoinNotice_Intro": "Modded servers use a lot more RAM than vanilla servers. Use the Storm Launcher to lower your memory usage and boost performance.",
+  "UI_Storm_JoinNotice_AdminNote": "Server admins can turn off this pop up in Storm Sandbox Options",
   "UI_Storm_JoinNotice_Continue": "Continue without Storm",
   "UI_Storm_JoinNotice_Quit": "Quit game",
   "UI_Storm_ServerNoStorm_Title": "Storm is not running on this server",
