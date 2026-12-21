@@ -67,6 +67,12 @@ public final class StormServerModDirs {
     /** Server mod-id → mod root dir inside a server workshop item; rebuilt on every connect. */
     private static volatile Map<String, String> serverModDirs = Map.of();
 
+    /**
+     * Old mod id → current id, for every {@code renamedFromId} a pinned mod declares; seeded into
+     * vanilla's rename map on every pin.
+     */
+    private static volatile Map<String, String> serverRenames = Map.of();
+
     /** Install roots of the server's own workshop items — the copies that must win every tie. */
     private static volatile List<Path> serverItemFolders = List.of();
 
@@ -96,12 +102,14 @@ public final class StormServerModDirs {
             }
             List<Long> itemIds = connectItemIds();
             List<Path> itemFolders = itemInstallFolders(itemIds);
-            Map<String, String> dirs = scanItems(itemFolders);
+            Pins pins = scanItems(itemFolders);
+            Map<String, String> dirs = pins.dirs();
             if (StormEnv.isStormLocal()) {
                 preferStaged(dirs);
             }
             serverItemFolders = itemFolders;
             serverModDirs = dirs;
+            serverRenames = pins.renames();
             if (dirs.isEmpty()) {
                 return;
             }
@@ -146,16 +154,15 @@ public final class StormServerModDirs {
             try (DirectoryStream<Path> mods =
                     Files.newDirectoryStream(modsDir, Files::isDirectory)) {
                 for (Path modDir : mods) {
-                    for (String modId : readModIds(modDir)) {
-                        String staged = modDir.toAbsolutePath().toString();
-                        String pinned = dirs.replace(modId, staged);
-                        if (pinned != null && !pinned.equals(staged)) {
-                            LOGGER.info(
-                                    "Local build of mod '{}' at {} replaces {}",
-                                    modId,
-                                    staged,
-                                    pinned);
-                        }
+                    String modId = readModId(modDir);
+                    if (modId == null) {
+                        continue;
+                    }
+                    String staged = modDir.toAbsolutePath().toString();
+                    String pinned = dirs.replace(modId, staged);
+                    if (pinned != null && !pinned.equals(staged)) {
+                        LOGGER.info(
+                                "Local build of mod '{}' at {} replaces {}", modId, staged, pinned);
                     }
                 }
             } catch (Exception e) {
@@ -198,15 +205,31 @@ public final class StormServerModDirs {
     }
 
     /**
-     * Mod-id → mod root dir for every mod folder under the given items' {@code mods/} dirs. First
-     * item wins a duplicate id, mirroring the server's own item order. A mod's {@code
-     * renamedFromId} ids pin to its dir too, so an old id resolves to the server's copy and not to
-     * whichever local item vanilla's rename lookup read first. A current id always beats an old
-     * one.
+     * What a scan of the server's items pins.
+     *
+     * @param dirs current mod id → mod root dir
+     * @param renames old mod id → current mod id
      */
-    static Map<String, String> scanItems(List<Path> itemFolders) {
+    record Pins(Map<String, String> dirs, Map<String, String> renames) {}
+
+    /**
+     * Scans every mod folder under the given items' {@code mods/} dirs. First item wins a duplicate
+     * id, mirroring the server's own item order.
+     *
+     * <p>Each dir is pinned under exactly one id, the one vanilla reads for it. {@code
+     * ZomboidFileSystem.getModIdForFile} answers "which mod owns this Lua file" with the first
+     * {@code modIdToDir} entry whose dir contains the file, so a second id on the same dir lets the
+     * wrong one become the file's owner. {@code getModStorage()} then throws {@code
+     * SecurityException}, and the legacy file functions store under the wrong id.
+     *
+     * <p>A mod's {@code renamedFromId} ids go to vanilla's rename map instead (see {@link
+     * #seedRenames}), so an old id resolves to the server's copy and not to whichever local item
+     * vanilla's rename lookup read first. An id that is some pinned mod's current id is never
+     * treated as an old one.
+     */
+    static Pins scanItems(List<Path> itemFolders) {
         Map<String, String> dirs = new LinkedHashMap<>();
-        Map<String, String> renamed = new LinkedHashMap<>();
+        Map<String, String> renames = new LinkedHashMap<>();
         for (Path itemFolder : itemFolders) {
             Path modsDir = itemFolder.resolve("mods");
             if (!Files.isDirectory(modsDir)) {
@@ -215,76 +238,72 @@ public final class StormServerModDirs {
             try (DirectoryStream<Path> mods =
                     Files.newDirectoryStream(modsDir, Files::isDirectory)) {
                 for (Path modDir : mods) {
-                    String dir = modDir.toAbsolutePath().toString();
-                    for (String modId : readModIds(modDir)) {
-                        dirs.putIfAbsent(modId, dir);
+                    String modId = readModId(modDir);
+                    if (modId == null) {
+                        continue;
                     }
+                    dirs.putIfAbsent(modId, modDir.toAbsolutePath().toString());
                     for (String renamedFromId : readRenamedFromIds(modDir)) {
-                        renamed.putIfAbsent(renamedFromId, dir);
+                        renames.putIfAbsent(renamedFromId, modId);
                     }
                 }
             } catch (Exception e) {
                 LOGGER.warn("Could not scan workshop item mods dir {}: {}", modsDir, e.toString());
             }
         }
-        renamed.forEach(dirs::putIfAbsent);
-        return dirs;
+        renames.keySet().removeAll(dirs.keySet());
+        return new Pins(dirs, renames);
     }
 
     /**
-     * Every distinct {@code id=} declared by the mod's {@code mod.info} files — at the mod root
-     * (B41 layout) and one level down (B42's {@code common/} and version dirs), matching where
-     * {@code getAllModFoldersAux} accepts one. All of them are pinned because the server lists the
-     * id vanilla reads from the version dir, and a mod that kept its B41 root mod.info declares a
-     * different id there (Yaki's Hair Salon: root {@code YakiHSBasegameTextureB41}, {@code 42.0/}
-     * {@code YakiHSBasegameTextureB42}). Pinning only the root id left the server's id unresolved
-     * whenever the vanilla walk could not see the item.
+     * The id vanilla gives this mod dir, or null when vanilla would not load it. Old ids left in
+     * other {@code mod.info} files of the dir (a B41 root file, an older version dir) are ignored.
      */
-    static List<String> readModIds(Path modDir) {
-        return readModInfoValues(modDir, "id=", true);
+    static String readModId(Path modDir) {
+        List<String> ids = readModInfoValues(modDir, "id=");
+        return ids.isEmpty() ? null : ids.get(ids.size() - 1);
     }
 
-    /** Every {@code renamedFromId=} the mod's {@code mod.info} files declare. */
+    /** Every {@code renamedFromId=} vanilla reads for this mod dir. */
     static List<String> readRenamedFromIds(Path modDir) {
-        return readModInfoValues(modDir, "renamedFromId=", false);
+        return readModInfoValues(modDir, "renamedFromId=");
     }
 
-    private static List<String> readModInfoValues(Path modDir, String key, boolean firstOnly) {
-        List<Path> candidates = new ArrayList<>();
-        candidates.add(modDir.resolve("mod.info"));
-        try (DirectoryStream<Path> subDirs = Files.newDirectoryStream(modDir, Files::isDirectory)) {
-            for (Path subDir : subDirs) {
-                candidates.add(subDir.resolve("mod.info"));
-            }
-        } catch (Exception e) {
-            return List.of();
+    /**
+     * The one {@code mod.info} that {@code ChooseGameInfo.readModInfoAux} reads for a mod dir. That
+     * is the file in the version dir for the running game, else the one in {@code common/}.
+     */
+    private static Path activeModInfo(Path modDir) {
+        String versionDir = ZomboidFileSystem.instance.getModVersionDirName(modDir);
+        Path versioned = modDir.resolve(versionDir).resolve("mod.info");
+        if (Files.isRegularFile(versioned)) {
+            return versioned;
         }
-        List<String> values = new ArrayList<>();
-        for (Path candidate : candidates) {
-            if (!Files.isRegularFile(candidate)) {
-                continue;
-            }
-            try {
-                String content = new String(Files.readAllBytes(candidate), StandardCharsets.UTF_8);
-                for (String line : content.split("\r?\n")) {
-                    if (!line.isEmpty() && line.charAt(0) == '\uFEFF') {
-                        line = line.substring(1);
-                    }
+        Path common = modDir.resolve("common").resolve("mod.info");
+        return Files.isRegularFile(common) ? common : null;
+    }
 
-                    // same parse as vanilla ChooseGameInfo.readModInfoAux
-                    if (line.startsWith(key)) {
-                        String value = line.substring(key.length()).trim();
-                        if (!value.isEmpty() && !values.contains(value)) {
-                            values.add(value);
-                        }
-                        if (firstOnly) {
-                            break;
-                        }
+    private static List<String> readModInfoValues(Path modDir, String key) {
+        List<String> values = new ArrayList<>();
+        Path modInfo = activeModInfo(modDir);
+        if (modInfo == null) {
+            return values;
+        }
+        try {
+            String content = new String(Files.readAllBytes(modInfo), StandardCharsets.UTF_8);
+            for (String line : content.split("\r?\n")) {
+                if (!line.isEmpty() && line.charAt(0) == '\uFEFF') {
+                    line = line.substring(1);
+                }
+                if (line.startsWith(key)) {
+                    String value = line.substring(key.length()).trim();
+                    if (!value.isEmpty() && !values.contains(value)) {
+                        values.add(value);
                     }
                 }
-            } catch (Exception e) {
-                LOGGER.warn("Could not read {}: {}", candidate, e.toString());
             }
+        } catch (Exception e) {
+            LOGGER.warn("Could not read {}: {}", modInfo, e.toString());
         }
         return values;
     }
@@ -299,6 +318,7 @@ public final class StormServerModDirs {
         admitPinnedFolders(dirs.values());
         frontPinnedFolders(dirs.values());
         clearModCaches();
+        seedRenames(serverRenames);
         Field mapField = ZomboidFileSystem.class.getDeclaredField("modIdToDir");
         mapField.setAccessible(true);
         @SuppressWarnings("unchecked")
@@ -542,9 +562,31 @@ public final class StormServerModDirs {
         }
     }
 
+    /**
+     * Writes the pinned mods' renames into {@code ChooseGameInfo.RENAMED_MOD_IDS}. Vanilla fills
+     * that map with {@code putIfAbsent} as it reads mod folders, so an entry written here first
+     * decides which current id an old id resolves to.
+     */
+    static void seedRenames(Map<String, String> renames) throws ReflectiveOperationException {
+        if (renames.isEmpty()) {
+            return;
+        }
+        try {
+            Field renamedField = ChooseGameInfo.class.getDeclaredField("RENAMED_MOD_IDS");
+            renamedField.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            Map<String, String> renamedModIds = (Map<String, String>) renamedField.get(null);
+            renamedModIds.putAll(renames);
+        } catch (NoSuchFieldException e) {
+
+            // builds before 42.23.0-RC4 have no mod renames
+        }
+    }
+
     // test hook: pins and the correction flag are process-global
     static void resetForTests() {
         serverModDirs = Map.of();
+        serverRenames = Map.of();
         serverItemFolders = List.of();
         bootResolutionCorrected = false;
     }

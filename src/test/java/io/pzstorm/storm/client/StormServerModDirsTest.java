@@ -2,6 +2,7 @@ package io.pzstorm.storm.client;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -38,68 +39,91 @@ class StormServerModDirsTest {
     @Test
     void readsIdFromCommonModInfo() throws IOException {
         Path mod = modDir(tmp, "TrueActionsDancing", "common", "name=TAD", "id=TrueActionsDancing");
-        assertEquals(List.of("TrueActionsDancing"), StormServerModDirs.readModIds(mod));
+        assertEquals("TrueActionsDancing", StormServerModDirs.readModId(mod));
     }
 
     @Test
     void readsIdFromVersionDirModInfo() throws IOException {
         Path mod = modDir(tmp, "SomeMod", "42.9", "id=SomeMod42");
-        assertEquals(List.of("SomeMod42"), StormServerModDirs.readModIds(mod));
+        assertEquals("SomeMod42", StormServerModDirs.readModId(mod));
     }
 
     @Test
-    void readsIdFromB41RootModInfo() throws IOException {
+    void b41RootModInfoAloneYieldsNoId() throws IOException {
         Path mod = modDir(tmp, "OldMod", "", "id=OldMod");
-        assertEquals(List.of("OldMod"), StormServerModDirs.readModIds(mod));
+        assertNull(StormServerModDirs.readModId(mod));
     }
 
     @Test
     void ignoresBomAndTrimsId() throws IOException {
         Path mod = modDir(tmp, "BomMod", "common", "\uFEFFid=BomMod  ");
-        assertEquals(List.of("BomMod"), StormServerModDirs.readModIds(mod));
+        assertEquals("BomMod", StormServerModDirs.readModId(mod));
     }
 
     @Test
     void ignoresLinesMerelyContainingId() throws IOException {
         // vanilla only honors lines that START with id= — description=... id=Wrong must not match
         Path mod = modDir(tmp, "Tricky", "common", "description=has id=Wrong inside", "id=Right");
-        assertEquals(List.of("Right"), StormServerModDirs.readModIds(mod));
+        assertEquals("Right", StormServerModDirs.readModId(mod));
     }
 
     @Test
     void missingOrIdlessModInfoYieldsNothing() throws IOException {
         Path noInfo = tmp.resolve("mods").resolve("Empty");
         Files.createDirectories(noInfo);
-        assertTrue(StormServerModDirs.readModIds(noInfo).isEmpty());
+        assertNull(StormServerModDirs.readModId(noInfo));
 
         Path noId = modDir(tmp, "NoId", "common", "name=NoId");
-        assertTrue(StormServerModDirs.readModIds(noId).isEmpty());
+        assertNull(StormServerModDirs.readModId(noId));
     }
 
     @Test
-    void readsEveryDistinctIdAcrossRootAndVersionDirs() throws IOException {
+    void versionDirIdBeatsRootAndCommonIds() throws IOException {
         // Yaki's Hair Salon layout: B41 root mod.info keeps the old id, 42.0/ declares the B42 one
         Path mod = modDir(tmp, "Yaki's Hair Salon - BASE", "", "id=YakiHSBasegameTextureB41");
         modDir(tmp, "Yaki's Hair Salon - BASE", "42.0", "id=YakiHSBasegameTextureB42");
-        modDir(tmp, "Yaki's Hair Salon - BASE", "common", "id=YakiHSBasegameTextureB42");
+        modDir(tmp, "Yaki's Hair Salon - BASE", "common", "id=YakiHSBasegameTextureCommon");
 
-        List<String> ids = StormServerModDirs.readModIds(mod);
-
-        assertEquals(2, ids.size());
-        assertEquals("YakiHSBasegameTextureB41", ids.get(0));
-        assertTrue(ids.contains("YakiHSBasegameTextureB42"));
+        assertEquals("YakiHSBasegameTextureB42", StormServerModDirs.readModId(mod));
     }
 
     @Test
-    void scanPinsEveryIdOfADualIdModToTheSameDir() throws IOException {
-        Path item = tmp.resolve("2761200458");
-        Path mod = modDir(item, "Yaki's Hair Salon - BASE", "", "id=YakiHSBasegameTextureB41");
-        modDir(item, "Yaki's Hair Salon - BASE", "42.0", "id=YakiHSBasegameTextureB42");
+    void newestVersionDirUpToTheGameVersionDecidesTheId() throws IOException {
+        // Better Containers layout: 42/ keeps the old id, every later version dir has the new one
+        Path mod = modDir(tmp, "BetterContainers", "42", "id=REORDER_CONTAINERS");
+        modDir(tmp, "BetterContainers", "42.13", "id=EURY_CONTAINERS");
+        modDir(tmp, "BetterContainers", "999.0", "id=FROM_THE_FUTURE");
 
-        Map<String, String> dirs = StormServerModDirs.scanItems(List.of(item));
+        assertEquals("EURY_CONTAINERS", StormServerModDirs.readModId(mod));
+    }
 
-        assertEquals(mod.toAbsolutePath().toString(), dirs.get("YakiHSBasegameTextureB41"));
-        assertEquals(mod.toAbsolutePath().toString(), dirs.get("YakiHSBasegameTextureB42"));
+    @Test
+    void scanPinsADualIdModUnderItsCurrentIdOnly() throws IOException {
+        Path item = tmp.resolve("3586216562");
+        Path mod = modDir(item, "BetterContainers", "42", "id=REORDER_CONTAINERS");
+        modDir(item, "BetterContainers", "42.13", "id=EURY_CONTAINERS");
+
+        StormServerModDirs.Pins pins = StormServerModDirs.scanItems(List.of(item));
+
+        assertEquals(Map.of("EURY_CONTAINERS", mod.toAbsolutePath().toString()), pins.dirs());
+        assertTrue(pins.renames().isEmpty());
+    }
+
+    @Test
+    void pinnedDualIdModOwnsItsLuaFilesUnderTheCurrentId() throws Exception {
+        Path item = tmp.resolve("3586216562");
+        Path mod = modDir(item, "BetterContainers", "42", "id=REORDER_CONTAINERS");
+        modDir(item, "BetterContainers", "42.13", "id=EURY_CONTAINERS");
+        String luaFile = mod.resolve("42.13/media/lua/client/Containers.lua").toString();
+        ZomboidFileSystem fs = ZomboidFileSystem.instance;
+        try {
+            fs.resetModCaches();
+            StormServerModDirs.scanItems(List.of(item)).dirs().forEach(fs::setModIdToDir);
+
+            assertEquals("EURY_CONTAINERS", fs.getModIdForFile(luaFile));
+        } finally {
+            fs.resetModCaches();
+        }
     }
 
     @Test
@@ -114,18 +138,18 @@ class StormServerModDirsTest {
                         "renamedFromId=OldName",
                         "renamedFromId= OlderName ");
         assertEquals(List.of("OldName", "OlderName"), StormServerModDirs.readRenamedFromIds(mod));
-        assertEquals(List.of("NewName"), StormServerModDirs.readModIds(mod));
+        assertEquals("NewName", StormServerModDirs.readModId(mod));
     }
 
     @Test
-    void scanPinsRenamedFromIdsToTheRenamedModsDir() throws IOException {
+    void scanRoutesRenamedFromIdsToTheRenameMapAndNotToADir() throws IOException {
         Path item = tmp.resolve("100");
         Path mod = modDir(item, "NewName", "common", "id=NewName", "renamedFromId=OldName");
 
-        Map<String, String> dirs = StormServerModDirs.scanItems(List.of(item));
+        StormServerModDirs.Pins pins = StormServerModDirs.scanItems(List.of(item));
 
-        assertEquals(mod.toAbsolutePath().toString(), dirs.get("NewName"));
-        assertEquals(mod.toAbsolutePath().toString(), dirs.get("OldName"));
+        assertEquals(Map.of("NewName", mod.toAbsolutePath().toString()), pins.dirs());
+        assertEquals(Map.of("OldName", "NewName"), pins.renames());
     }
 
     @Test
@@ -135,9 +159,53 @@ class StormServerModDirsTest {
         Path itemB = tmp.resolve("200");
         Path shared = modDir(itemB, "Shared", "common", "id=Shared");
 
-        Map<String, String> dirs = StormServerModDirs.scanItems(List.of(itemA, itemB));
+        StormServerModDirs.Pins pins = StormServerModDirs.scanItems(List.of(itemA, itemB));
 
-        assertEquals(shared.toAbsolutePath().toString(), dirs.get("Shared"));
+        assertEquals(shared.toAbsolutePath().toString(), pins.dirs().get("Shared"));
+        assertTrue(pins.renames().isEmpty());
+    }
+
+    @Test
+    void seededRenameResolvesAnOldIdToThePinnedMod() throws Exception {
+        Path pinned = modDir(tmp.resolve("steam/222"), "NewName", "common", "id=NewName");
+        Path local =
+                modDir(
+                        tmp.resolve("steam/111"),
+                        "Fork",
+                        "common",
+                        "id=Fork",
+                        "renamedFromId=OldName");
+        List<String> modFolders = new ArrayList<>(List.of(local.toString(), pinned.toString()));
+        ZomboidFileSystem fs = ZomboidFileSystem.instance;
+        Object savedFolders = field("modFolders").get(fs);
+        Object savedCache = field("cacheDir").get(fs);
+        ZomboidFileSystem.PZFolder base = fs.base;
+        File savedAbsolute = base.absoluteFile;
+        File savedCanonical = base.canonicalFile;
+        URI savedCanonicalUri = base.canonicalUri;
+        URI savedLowercaseUri = base.lowercaseUri;
+        try {
+            fs.resetModCaches();
+            ChooseGameInfo.Reset();
+            field("modFolders").set(fs, modFolders);
+            field("cacheDir").set(fs, tmp.resolve("cache").toFile());
+            base.set(Files.createDirectories(tmp.resolve("game")).toFile());
+
+            StormServerModDirs.seedRenames(Map.of("OldName", "NewName"));
+
+            assertEquals("NewName", ChooseGameInfo.resolveModId("OldName"));
+            assertNull(fs.getModDir("OldName"));
+        } finally {
+            fs.resetModCaches();
+            ChooseGameInfo.Reset();
+            field("modFolders").set(fs, savedFolders);
+            field("cacheDir").set(fs, savedCache);
+            base.absoluteFile = savedAbsolute;
+            base.canonicalFile = savedCanonical;
+            base.canonicalUri = savedCanonicalUri;
+            base.lowercaseUri = savedLowercaseUri;
+            ((zombie.util.ResettableLazyValue<?>) field("allowedPrefixes").get(fs)).reset();
+        }
     }
 
     @Test
@@ -147,7 +215,7 @@ class StormServerModDirsTest {
         Path tad = modDir(itemA, "TrueActionsDancing", "common", "id=TrueActionsDancing");
         Path tsar = modDir(itemB, "tsarslib", "common", "id=tsarslib");
 
-        Map<String, String> dirs = StormServerModDirs.scanItems(List.of(itemA, itemB));
+        Map<String, String> dirs = StormServerModDirs.scanItems(List.of(itemA, itemB)).dirs();
 
         assertEquals(2, dirs.size());
         assertEquals(tad.toAbsolutePath().toString(), dirs.get("TrueActionsDancing"));
@@ -161,7 +229,7 @@ class StormServerModDirsTest {
         Path first = modDir(itemA, "Dupe", "common", "id=Dupe");
         modDir(itemB, "Dupe", "common", "id=Dupe");
 
-        Map<String, String> dirs = StormServerModDirs.scanItems(List.of(itemA, itemB));
+        Map<String, String> dirs = StormServerModDirs.scanItems(List.of(itemA, itemB)).dirs();
 
         assertEquals(first.toAbsolutePath().toString(), dirs.get("Dupe"));
     }
@@ -170,7 +238,7 @@ class StormServerModDirsTest {
     void itemWithoutModsDirIsSkipped() throws IOException {
         Path bare = tmp.resolve("333");
         Files.createDirectories(bare);
-        assertTrue(StormServerModDirs.scanItems(List.of(bare)).isEmpty());
+        assertTrue(StormServerModDirs.scanItems(List.of(bare)).dirs().isEmpty());
     }
 
     @Test

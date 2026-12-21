@@ -441,7 +441,14 @@ enables Storm-core client Java features:
   dev folders) still resolve vanilla. Vanilla's `validatePrefix` rejects a mod
   dir outside the mod folder list (42.23.0 runs it in the `ChooseGameInfo.Mod`
   constructor), so a pinned dir that Steam's installed-item list left out is
-  appended to that list and the cached prefix list is reset. If a pin had to *override* a boot-time
+  appended to that list and the cached prefix list is reset. Each mod dir is
+  pinned under one id only, the id vanilla reads for it (version dir
+  `mod.info`, else `common/`), because vanilla names a Lua file's owning mod by
+  the first `modIdToDir` entry whose dir contains the file. A second id on the
+  same dir made `getModStorage()` throw `SecurityException` for mods that kept
+  an old id in another `mod.info`. `renamedFromId` ids are written to
+  `ChooseGameInfo.RENAMED_MOD_IDS` instead, so an old id still resolves to the
+  server's copy. If a pin had to *override* a boot-time
   resolution, the connect-time fast ResetLua declines and the vanilla reload
   rebuilds from the corrected dirs. Fails soft: any error leaves vanilla
   resolution untouched.
