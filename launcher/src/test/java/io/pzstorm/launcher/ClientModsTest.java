@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.pzstorm.launcher.ClientMods.Entry;
-import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -39,20 +38,6 @@ class ClientModsTest {
         assertEquals(List.of(), ClientMods.active(rendererOnly));
         rendererOnly.vulkanRenderer = true;
         assertEquals(List.of(VulkanRenderer.MOD), ClientMods.active(rendererOnly));
-    }
-
-    @Test
-    void theLaunchArgStaysUnderTheGameExeLimit() {
-        List<Entry> entries = new ArrayList<>();
-        for (int i = 0; i < 100; i++) {
-            entries.add(new Entry("3000000001", "a-fairly-long-mod-id-" + i));
-        }
-        List<String> warnings = new ArrayList<>();
-        String arg = ClientMods.launchArg(entries, warnings);
-        assertTrue(arg.length() <= ClientMods.MAX_ARG_LENGTH);
-        assertTrue(arg.startsWith("-D" + ClientMods.PROPERTY + "=a-fairly-long-mod-id-0;"));
-        assertEquals(1, warnings.size());
-        assertNull(ClientMods.launchArg(List.of(), warnings));
     }
 
     @Test

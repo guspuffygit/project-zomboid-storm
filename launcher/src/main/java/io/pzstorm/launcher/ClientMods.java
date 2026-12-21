@@ -34,9 +34,6 @@ public final class ClientMods {
     /** The first Storm core that reads {@link #PROPERTY}. */
     public static final String MIN_STORM = "2.17.11";
 
-    /** ProjectZomboid64.exe dies on a single argument of about 1 KB. */
-    static final int MAX_ARG_LENGTH = 900;
-
     private static final Pattern LINE = Pattern.compile("(\\d+)[\\s=:,]+([^;]+)");
 
     private ClientMods() {}
@@ -82,29 +79,9 @@ public final class ClientMods {
                 + ", so the game starts without them.";
     }
 
-    /**
-     * The {@code -D} argument that loads {@code entries}, or null for none. Mods that would push
-     * the argument past {@link #MAX_ARG_LENGTH} are left out and named in {@code warnings}.
-     */
-    static String launchArg(List<Entry> entries, List<String> warnings) {
-        StringBuilder arg = new StringBuilder("-D" + PROPERTY + "=");
-        int prefix = arg.length();
-        List<String> dropped = new ArrayList<>();
-        for (Entry entry : entries) {
-            int separator = arg.length() > prefix ? 1 : 0;
-            if (arg.length() + separator + entry.modId().length() > MAX_ARG_LENGTH) {
-                dropped.add(entry.modId());
-                continue;
-            }
-            if (separator == 1) {
-                arg.append(';');
-            }
-            arg.append(entry.modId());
-        }
-        if (!dropped.isEmpty()) {
-            warnings.add("The client mod list is too long, so these mods do not load: " + dropped);
-        }
-        return arg.length() > prefix ? arg.toString() : null;
+    /** The {@link #PROPERTY} value that loads {@code entries}. */
+    static String modList(List<Entry> entries) {
+        return String.join(";", entries.stream().map(Entry::modId).toList());
     }
 
     /**

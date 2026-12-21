@@ -387,38 +387,52 @@ class GameLaunchTest {
     }
 
     @Test
-    void clientModsLoadOnAnyServerAndTheRendererOptionAddsItsOwn() throws IOException {
-        String clientMods = "-D" + ClientMods.PROPERTY + "=";
+    void clientModsRideInTheHandoffFileOnAnyStart() throws IOException {
+        String handoffArg = "-D" + GameLaunch.JOIN_FILE_PROPERTY + "=";
         String engine = "-D" + VulkanRenderer.ENGINE_PROPERTY + "=";
         assertTrue(
                 GameLaunch.plan(config(), null, null).command.stream()
-                        .noneMatch(a -> a.startsWith(clientMods) || a.startsWith(engine)));
+                        .noneMatch(a -> a.startsWith(handoffArg) || a.startsWith(engine)));
 
         LauncherConfig listed = config();
         listed.clientMods.add("3000000001 my-mod");
         List<String> cmd = GameLaunch.plan(listed, null, null).command;
-        assertTrue(cmd.contains(clientMods + "my-mod"));
+        assertTrue(cmd.stream().anyMatch(a -> a.startsWith(handoffArg)));
         assertTrue(cmd.stream().noneMatch(a -> a.startsWith(engine)));
+        java.util.Properties plainStart = storedHandoff();
+        assertEquals("my-mod", plainStart.getProperty(ClientMods.PROPERTY));
+        assertNull(plainStart.getProperty(GameLaunch.WORKSHOP_MODS_PROPERTY));
+        assertNull(plainStart.getProperty(GameLaunch.JOIN_BOOT_MODS_PROPERTY));
 
         listed.vulkanRenderer = true;
-        cmd = GameLaunch.plan(listed, null, null).command;
-        assertTrue(cmd.contains(clientMods + "my-mod;" + VulkanRenderer.MOD.modId()));
+        cmd = GameLaunch.plan(listed, null, null, List.of("modA")).command;
         assertTrue(cmd.contains(engine + "true"));
+        java.util.Properties join = storedHandoff();
+        assertEquals("my-mod;" + VulkanRenderer.MOD.modId(), join.getProperty(ClientMods.PROPERTY));
+        assertEquals("modA", join.getProperty(GameLaunch.WORKSHOP_MODS_PROPERTY));
 
         LauncherConfig userOverride = config();
         userOverride.vulkanRenderer = true;
         userOverride.globalVmArgs.add(engine + "false");
         userOverride.globalVmArgs.add("-Dstorm.vulkan.hud=true");
-        cmd = GameLaunch.plan(userOverride, null, null).command;
-        assertFalse(cmd.contains(engine + "true"));
-        assertTrue(cmd.contains(clientMods + VulkanRenderer.MOD.modId()));
+        assertFalse(GameLaunch.plan(userOverride, null, null).command.contains(engine + "true"));
 
         LauncherConfig noBootstrap = config();
         noBootstrap.vulkanRenderer = true;
         noBootstrap.bootstrapDir = tmp.resolve("nope").toString();
         assertTrue(
                 GameLaunch.plan(noBootstrap, null, null).command.stream()
-                        .noneMatch(a -> a.startsWith(clientMods) || a.startsWith(engine)));
+                        .noneMatch(a -> a.startsWith(handoffArg) || a.startsWith(engine)));
+    }
+
+    private static java.util.Properties storedHandoff() throws IOException {
+        java.util.Properties stored = new java.util.Properties();
+        try (java.io.Reader reader =
+                Files.newBufferedReader(
+                        LauncherPaths.joinHandoffFile(), java.nio.charset.StandardCharsets.UTF_8)) {
+            stored.load(reader);
+        }
+        return stored;
     }
 
     @Test

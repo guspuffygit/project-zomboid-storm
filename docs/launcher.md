@@ -168,8 +168,8 @@ workshop updates.
    (experimental)"* is ticked (**on by default**; Storm then loads tile-pack
    pages when they first come into view instead of all at join — see
    [what Storm changes](what-storm-changes.md#client-side-behavior)),
-   `-Dstorm.workshop.mods.client=<id;id;…>` for the mods listed under
-   *Client mods* (see [Client mods](#client-mods)), `-Dstorm.vulkan=true`
+   `-Dstorm.join.file=<path>` when *Client mods* lists any mod (the file
+   carries their ids, see [Client mods](#client-mods)), `-Dstorm.vulkan=true`
    while *"Vulkan renderer"* is ticked (see
    [Vulkan renderer](#vulkan-renderer)),
    a managed `-Xmx` replacing the game json's stock 3 GB heap (*Game memory*
@@ -360,14 +360,14 @@ Workshop item id, then a mod id, for example `3849289731 vulkan-renderer-b42`.
 |---|---|
 | Join or plain start | Subscribes to and downloads each Workshop item that is missing. A plain start also checks each item for a newer version. A failed download never stops the launch, and the game then starts without that mod. |
 | Join | Adds the mods to the CDN channel's mod list, so a higher CDN build replaces the Workshop copy on every server. |
-| Launch | Passes `-Dstorm.workshop.mods.client=<id;id;…>`, which makes Storm load those mods next to the server's. Your own value for the flag wins. Mod ids that would push the flag past 900 characters are left out with a warning, because the game's exe dies on a longer argument. |
+| Launch | Writes `storm.workshop.mods.client=<id;id;…>` into the join handoff file, which makes Storm load those mods next to the server's. A plain start writes the file too. Your own `-Dstorm.workshop.mods.client=…` wins. |
 
 Storm loads only a client mod's java. The game's own mod list still comes from
 the server, so the game loads none of the mod's `media/` files and the server's
 Lua checksum is not affected. A mod that needs Lua ships it inside its jar.
 
 The client mod list needs Storm 2.17.11 or newer. On an older Storm the launcher
-does not pass the flag, warns, and the game starts without the mods.
+leaves the list out, warns, and the game starts without the mods.
 
 ### Vulkan renderer
 

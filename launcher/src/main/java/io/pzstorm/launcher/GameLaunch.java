@@ -270,6 +270,7 @@ public final class GameLaunch {
         }
 
         Path bootstrapDir = config.resolveBootstrapDir(gameDir);
+        String clientMods = null;
         if (bootstrapDir != null) {
             StaleStormJarCleanup.run(bootstrapDir);
             command.add(agentArg(bootstrapDir, jvm));
@@ -286,7 +287,7 @@ public final class GameLaunch {
             if (config.skipMenus && !specifiesSkipMenus(config, profile)) {
                 command.add("-D" + SKIP_MENUS_PROPERTY + "=true");
             }
-            addClientModArgs(config, profile, bootstrapDir, command, warnings);
+            clientMods = clientMods(config, profile, bootstrapDir, command, warnings);
             if (launcherModsDir != null && !specifiesModsDir(config, profile)) {
                 command.add(
                         "-D"
@@ -313,11 +314,13 @@ public final class GameLaunch {
                             + pathArgFor(jvm, autoJoinFile.toAbsolutePath()));
         }
 
-        if (serverMods != null && !serverMods.isEmpty()) {
-            Path workshopDir = workshopContentDir(config, bootstrapDir);
+        boolean joining = serverMods != null && !serverMods.isEmpty();
+        if (joining || clientMods != null) {
+            Path workshopDir = joining ? workshopContentDir(config, bootstrapDir) : null;
             Path joinHandoff =
                     writeJoinHandoff(
-                            serverMods,
+                            joining ? serverMods : null,
+                            clientMods,
                             joinChecksums,
                             joinFingerprint,
                             workshopDir == null ? null : pathArgFor(jvm, workshopDir),
@@ -378,11 +381,11 @@ public final class GameLaunch {
     }
 
     /**
-     * Loads the player's own mods next to the server's. Their ids ride in their own property,
-     * because {@link #WORKSHOP_MODS_PROPERTY} doubles as the server's mod list for boot-mods
-     * substitution. User args win over each flag.
+     * The player's own mod ids for the handoff file, or null for none. They ride in their own
+     * property, because {@link #WORKSHOP_MODS_PROPERTY} doubles as the server's mod list for
+     * boot-mods substitution. Also starts the Vulkan engine when its option is on.
      */
-    private static void addClientModArgs(
+    private static String clientMods(
             LauncherConfig config,
             ServerProfile profile,
             Path bootstrapDir,
@@ -390,23 +393,18 @@ public final class GameLaunch {
             List<String> warnings) {
         List<ClientMods.Entry> entries = ClientMods.active(config);
         if (entries.isEmpty()) {
-            return;
+            return null;
         }
         String blocker = ClientMods.blocker(StormInstallVersion.find(bootstrapDir));
         if (blocker != null) {
             warnings.add(blocker);
-            return;
-        }
-        if (!anyUserArgStartsWith(config, profile, "-D" + ClientMods.PROPERTY + "=")) {
-            String arg = ClientMods.launchArg(entries, warnings);
-            if (arg != null) {
-                command.add(arg);
-            }
+            return null;
         }
         String engine = "-D" + VulkanRenderer.ENGINE_PROPERTY + "=";
         if (config.vulkanRenderer && !anyUserArgStartsWith(config, profile, engine)) {
             command.add(engine + "true");
         }
+        return ClientMods.modList(entries);
     }
 
     private static boolean specifiesModsDir(LauncherConfig config, ServerProfile profile) {
@@ -512,12 +510,6 @@ public final class GameLaunch {
     }
 
     /**
-     * Everything sized by server data goes into the join handoff file — a mod list alone can exceed
-     * the exe's ~1 KB per-argument limit (see {@link #JOIN_FILE_PROPERTY}). Keys are the exact
-     * system property names Storm's consumers read. A write failure only costs the workshop mod
-     * gate and the join prewarm, never the launch.
-     */
-    /**
      * The Storm item's own install location is the strongest evidence of which library Steam put
      * the server's workshop items in; the acf next to the game install is the fallback for a
      * bootstrap dir outside any workshop item (local dev). Null when neither is known.
@@ -531,15 +523,28 @@ public final class GameLaunch {
         return acf == null ? null : acf.getParent().resolve("content").resolve("108600");
     }
 
+    /**
+     * Everything sized by a mod list goes into the join handoff file — a mod list alone can exceed
+     * the exe's ~1 KB per-argument limit (see {@link #JOIN_FILE_PROPERTY}). Keys are the exact
+     * system property names Storm's consumers read. A null {@code serverMods} is a start that joins
+     * nothing and carries only the player's own mods. A write failure only costs the workshop mod
+     * gate and the join prewarm, never the launch.
+     */
     private static Path writeJoinHandoff(
             List<String> serverMods,
+            String clientMods,
             String joinChecksums,
             String joinFingerprint,
             String workshopDir,
             List<String> warnings) {
         Properties handoff = new Properties();
-        handoff.setProperty(WORKSHOP_MODS_PROPERTY, String.join(";", serverMods));
-        handoff.setProperty(JOIN_BOOT_MODS_PROPERTY, "true");
+        if (serverMods != null) {
+            handoff.setProperty(WORKSHOP_MODS_PROPERTY, String.join(";", serverMods));
+            handoff.setProperty(JOIN_BOOT_MODS_PROPERTY, "true");
+        }
+        if (clientMods != null) {
+            handoff.setProperty(ClientMods.PROPERTY, clientMods);
+        }
         if (workshopDir != null && !workshopDir.isEmpty()) {
             handoff.setProperty(WORKSHOP_DIR_PROPERTY, workshopDir);
         }
@@ -560,7 +565,8 @@ public final class GameLaunch {
             warnings.add(
                     "Could not write the join handoff file: "
                             + e.getMessage()
-                            + " — server mod gating and join prewarm are off for this launch.");
+                            + " — server mod gating, client mods and join prewarm are off for this"
+                            + " launch.");
             return null;
         }
     }
