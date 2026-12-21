@@ -109,4 +109,4 @@ option Storm.AnimalSyncFairness
 {type = boolean, default = false, page = Storm, translation = Storm_AnimalSyncFairness,}
 
 option Storm.LauncherOfferPopup
-{type = boolean, default = false, page = Storm, translation = Storm_LauncherOfferPopup,}
+{type = boolean, default = true, page = Storm, translation = Storm_LauncherOfferPopup,}

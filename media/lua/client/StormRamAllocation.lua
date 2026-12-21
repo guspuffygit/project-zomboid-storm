@@ -3,7 +3,7 @@
 -- on purpose, so it only sees the popup when the server sends showRamAlloc, and the steps point at
 -- the launcher's Game memory setting.
 --
--- When the server enables Storm.LauncherOfferPopup, a vanilla client also gets the setup steps
+-- Unless the server turns Storm.LauncherOfferPopup off, a vanilla client also gets the setup steps
 -- right after the connect-time Lua reload, before the login queue and the world load. The join
 -- waits there until the player continues or quits. On keyboard and mouse the wait is modal. The
 -- panel runs its own frame loop, so the main loop and the asset loading it drives stand still.
