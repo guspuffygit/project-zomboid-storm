@@ -1,25 +1,31 @@
 package io.pzstorm.launcher.ui;
 
+import io.pzstorm.launcher.ClientMods;
 import io.pzstorm.launcher.GameMemory;
 import io.pzstorm.launcher.LauncherConfig;
+import io.pzstorm.launcher.VulkanProbe;
 import java.awt.FlowLayout;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.Window;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import javax.swing.BorderFactory;
 import javax.swing.JCheckBox;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SpinnerNumberModel;
+import javax.swing.SwingUtilities;
 
 /** Global launcher settings. Empty fields mean auto-detect; hints show the result. */
 public final class SettingsDialog extends JDialog {
@@ -30,6 +36,8 @@ public final class SettingsDialog extends JDialog {
     private final JCheckBox clientPerfFixes =
             new JCheckBox("Experimental client performance fixes");
     private final JCheckBox lazyTileLoading = new JCheckBox("Lazy tile loading (experimental)");
+    private final JCheckBox vulkanRenderer = new JCheckBox("Vulkan renderer");
+    private final JLabel vulkanHint = new JLabel("Checking the graphics card ...");
     private final JCheckBox skipMenus = new JCheckBox("Skip menus");
     private final JCheckBox autoMemory = new JCheckBox("Automatic");
     private final JSpinner memoryGb =
@@ -38,7 +46,9 @@ public final class SettingsDialog extends JDialog {
                             8, GameMemory.MANUAL_MIN_GB, GameMemory.MANUAL_MAX_GB, 1));
     private final JTextArea globalVmArgs = new JTextArea(4, 36);
     private final JTextArea globalGameArgs = new JTextArea(3, 36);
+    private final JTextArea clientMods = new JTextArea(3, 36);
     private boolean accepted;
+    private boolean vulkanProbed;
 
     private SettingsDialog(Window owner, LauncherConfig config) {
         super(owner, "Settings", ModalityType.APPLICATION_MODAL);
@@ -53,6 +63,12 @@ public final class SettingsDialog extends JDialog {
                 "Loads tile textures when they first come into view instead of all at join."
                         + " Cuts memory on servers with many tile mods; tiles can pop in for a"
                         + " moment. Passes -Dstorm.experimental.lazytiles=true (default on)");
+        vulkanRenderer.setSelected(config.vulkanRenderer);
+        vulkanRenderer.setEnabled(false);
+        vulkanRenderer.setToolTipText(
+                "Draws the game with Vulkan instead of OpenGL. The launcher downloads the"
+                        + " renderer mod from the Workshop at the next start and loads it on"
+                        + " every server, whether or not the server lists it (default off)");
         skipMenus.setSelected(config.skipMenus);
         skipMenus.setToolTipText(
                 "Boot straight to the main menu — skips the photosensitivity warning, logo"
@@ -77,6 +93,11 @@ public final class SettingsDialog extends JDialog {
         memoryGb.setEnabled(!config.autoMemory);
         globalVmArgs.setText(String.join("\n", config.globalVmArgs));
         globalGameArgs.setText(String.join("\n", config.globalGameArgs));
+        clientMods.setText(String.join("\n", config.clientMods));
+        clientMods.setToolTipText(
+                "Storm mods that load on your client on every server and on a plain start,"
+                        + " whether or not the server lists them. The launcher downloads each"
+                        + " Workshop item at the next start.");
         globalGameArgs.setToolTipText(
                 "Passed to the game's main(), after the JVM args — e.g."
                         + " -debuglog=ModelManager,Shader,Clothing");
@@ -97,6 +118,8 @@ public final class SettingsDialog extends JDialog {
         row = addHint(form, row, detectedBootstrap, "Storm bootstrap");
         row = addRow(form, row, null, clientPerfFixes);
         row = addRow(form, row, null, lazyTileLoading);
+        row = addRow(form, row, null, vulkanRenderer);
+        row = addHintLabel(form, row, vulkanHint, true);
         row = addRow(form, row, null, skipMenus);
         JPanel memoryRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
         memoryRow.setOpaque(false);
@@ -128,14 +151,51 @@ public final class SettingsDialog extends JDialog {
                                 "<html><i>One arg per line, passed to the game itself, e.g."
                                         + " -debuglog=ModelManager,Shader,Clothing</i></html>"));
 
+        JScrollPane clientModsScroll = new JScrollPane(clientMods);
+        clientModsScroll.setBorder(BorderFactory.createLineBorder(StormTheme.BORDER));
+        row = addRow(form, row, "Client mods", clientModsScroll);
+        row =
+                addRow(
+                        form,
+                        row,
+                        null,
+                        dimLabel(
+                                "<html><i>One Storm mod per line as Workshop id, then mod id, e.g."
+                                        + " 3849289731 vulkan-renderer-b42. Only the mod's java"
+                                        + " loads.</i></html>"));
+
         StormButton ok = StormButton.primary("Save Settings");
         ok.addActionListener(
                 e -> {
+                    List<String> modLines = new ArrayList<>();
+                    for (String line : clientMods.getText().split("\\R")) {
+                        if (line.isBlank()) {
+                            continue;
+                        }
+                        ClientMods.Entry entry = ClientMods.parse(line);
+                        if (entry == null) {
+                            JOptionPane.showMessageDialog(
+                                    this,
+                                    "\""
+                                            + line.trim()
+                                            + "\" is not a client mod. Write the Workshop id,"
+                                            + " a space, then the mod id.",
+                                    "Client mods",
+                                    JOptionPane.ERROR_MESSAGE);
+                            return;
+                        }
+                        modLines.add(entry.line());
+                    }
+                    config.clientMods = modLines;
                     config.gameDir = gameDir.getText().trim();
                     config.jvmPath = jvmPath.getText().trim();
                     config.bootstrapDir = bootstrapDir.getText().trim();
                     config.clientPerfFixes = clientPerfFixes.isSelected();
                     config.lazyTileLoading = lazyTileLoading.isSelected();
+                    config.vulkanRenderer =
+                            vulkanRenderer.isEnabled()
+                                    ? vulkanRenderer.isSelected()
+                                    : config.vulkanRenderer && !vulkanProbed;
                     config.skipMenus = skipMenus.isSelected();
                     config.autoMemory = autoMemory.isSelected();
                     config.memoryGb = ((Number) memoryGb.getValue()).intValue();
@@ -156,6 +216,21 @@ public final class SettingsDialog extends JDialog {
         setContentPane(form);
         pack();
         setLocationRelativeTo(owner);
+        VulkanProbe.detect(config)
+                .thenAccept(result -> SwingUtilities.invokeLater(() -> showVulkanProbe(result)));
+    }
+
+    /** A card that cannot run the renderer unticks and locks the box. */
+    private void showVulkanProbe(VulkanProbe.Result result) {
+        vulkanProbed = true;
+        boolean allowed = result.allowsRenderer();
+        vulkanRenderer.setEnabled(allowed);
+        if (!allowed) {
+            vulkanRenderer.setSelected(false);
+        }
+        vulkanHint.setText(VulkanProbe.describe(result));
+        vulkanHint.setForeground(allowed ? StormTheme.TEXT_FAINT : StormTheme.DANGER);
+        pack();
     }
 
     private JPanel withBrowse(JTextField field, boolean directories) {
@@ -237,7 +312,10 @@ public final class SettingsDialog extends JDialog {
     }
 
     private static int addHintText(JPanel form, int row, String text, boolean ok) {
-        JLabel hint = new JLabel(text);
+        return addHintLabel(form, row, new JLabel(text), ok);
+    }
+
+    private static int addHintLabel(JPanel form, int row, JLabel hint, boolean ok) {
         hint.setFont(hint.getFont().deriveFont(hint.getFont().getSize2D() - 1f));
         hint.setForeground(ok ? StormTheme.TEXT_FAINT : StormTheme.DANGER);
         GridBagConstraints gbc = new GridBagConstraints();

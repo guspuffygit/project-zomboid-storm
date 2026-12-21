@@ -151,6 +151,8 @@ public final class LogReport {
         lines.add("Auto memory: " + config.autoMemory + " (manual " + config.memoryGb + " GB)");
         lines.add("Client perf fixes: " + config.clientPerfFixes);
         lines.add("Lazy tile loading: " + config.lazyTileLoading);
+        lines.add("Vulkan renderer: " + config.vulkanRenderer);
+        lines.add("Client mods: " + config.clientMods);
         lines.add("Skip menus: " + config.skipMenus);
         List<String> vmArgs = new ArrayList<>();
         for (String arg : config.globalVmArgs) {

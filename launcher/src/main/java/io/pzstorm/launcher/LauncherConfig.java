@@ -32,6 +32,15 @@ public final class LauncherConfig {
     /** Load tile-pack pages on first use instead of at join; on by default. */
     public boolean lazyTileLoading = true;
 
+    /**
+     * Storm mods to load on this client whatever the server lists, one {@code <workshop id> <mod
+     * id>} line each. See {@link ClientMods}.
+     */
+    public List<String> clientMods = new ArrayList<>();
+
+    /** Adds the Vulkan renderer to the client mods and starts its engine; off by default. */
+    public boolean vulkanRenderer;
+
     /** Skip intro screens (photosensitivity warning, logos, TOS); on by default. */
     public boolean skipMenus = true;
 
@@ -118,6 +127,8 @@ public final class LauncherConfig {
         map.put("bootstrapDir", bootstrapDir);
         map.put("clientPerfFixes", clientPerfFixes);
         map.put("lazyTileLoading", lazyTileLoading);
+        map.put("clientMods", new ArrayList<Object>(clientMods));
+        map.put("vulkanRenderer", vulkanRenderer);
         map.put("skipMenus", skipMenus);
         map.put("autoMemory", autoMemory);
         map.put("memoryGb", (long) memoryGb);
@@ -144,6 +155,8 @@ public final class LauncherConfig {
         config.bootstrapDir = ServerProfile.str(map.get("bootstrapDir"), "");
         config.clientPerfFixes = ServerProfile.bool(map.get("clientPerfFixes"), true);
         config.lazyTileLoading = ServerProfile.bool(map.get("lazyTileLoading"), true);
+        config.clientMods = ServerProfile.strings(map.get("clientMods"));
+        config.vulkanRenderer = ServerProfile.bool(map.get("vulkanRenderer"), false);
         config.skipMenus = ServerProfile.bool(map.get("skipMenus"), true);
         config.autoMemory = ServerProfile.bool(map.get("autoMemory"), true);
         config.memoryGb = (int) ServerProfile.num(map.get("memoryGb"), 8);

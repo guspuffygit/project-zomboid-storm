@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -318,6 +319,19 @@ class LauncherConfigTest {
         config.save(file);
         assertTrue(!LauncherConfig.load(file).lazyTileLoading);
         assertTrue(LauncherConfig.load(tmp.resolve("missing.json")).lazyTileLoading);
+    }
+
+    @Test
+    void vulkanRendererPersistsAndDefaultsOff() throws IOException {
+        LauncherConfig config = new LauncherConfig();
+        assertTrue(!config.vulkanRenderer);
+        config.vulkanRenderer = true;
+        config.clientMods.add("3000000001 my-mod");
+        Path file = tmp.resolve("launcher.json");
+        config.save(file);
+        assertTrue(LauncherConfig.load(file).vulkanRenderer);
+        assertEquals(List.of("3000000001 my-mod"), LauncherConfig.load(file).clientMods);
+        assertTrue(!LauncherConfig.load(tmp.resolve("missing.json")).vulkanRenderer);
     }
 
     @Test

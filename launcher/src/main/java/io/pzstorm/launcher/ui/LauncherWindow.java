@@ -1,5 +1,6 @@
 package io.pzstorm.launcher.ui;
 
+import io.pzstorm.launcher.ClientMods;
 import io.pzstorm.launcher.GameCrashWatch;
 import io.pzstorm.launcher.GameLaunch;
 import io.pzstorm.launcher.GameProcessTracker;
@@ -601,6 +602,7 @@ public final class LauncherWindow extends JFrame {
         runLaunch(
                 () -> {
                     GameProcessTracker.reapLeftover();
+                    ClientMods.ensureInstalled(config, true);
                     GameLaunch.LaunchPlan plan = GameLaunch.planPlainStart(config);
                     plan.warnings.forEach(Log::warn);
                     Log.info("Launching: " + GameLaunch.describe(plan));

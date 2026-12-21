@@ -70,6 +70,8 @@ public final class JoinFlow {
             JoinTiming.mark("serverRequirements");
             updateWorkshopItems(config, profile, forceModUpdates, required);
             JoinTiming.mark("workshopUpdate");
+            ClientMods.ensureInstalled(config, false);
+            JoinTiming.mark("clientMods");
             StormCorePrestage.run(config.resolveBootstrapDir(config.resolveGameDir()));
             JoinTiming.mark("stormCorePrestage");
             Path launcherMods = ModChannel.prepareJoin(config, required);

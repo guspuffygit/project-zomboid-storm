@@ -12,6 +12,9 @@ only load when its mod id appears on the `Mods=` line of
 `<cachedir>/Server/<servername>.ini` — the same list PZ itself loads.
 `-Dstorm.workshop.mods=<id;id;…>` overrides the enabled set on any JVM. The
 launcher passes it on a join. A client without it loads no workshop-folder mods.
+`-Dstorm.workshop.mods.client=<id;id;…>` adds client-only mods to that set on a
+client, whatever the server lists. Servers ignore it. The launcher passes it for
+the mods a player lists under *Client mods* (see [launcher.md](launcher.md#client-mods)).
 See `io.pzstorm.storm.core.StormWorkshopModGate`.
 The Steam workshop content dir comes from `-Dstorm.workshop.dir` when set
 (the launcher passes it), else from the first `steamapps` entry above the

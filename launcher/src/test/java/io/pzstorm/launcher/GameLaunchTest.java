@@ -387,6 +387,41 @@ class GameLaunchTest {
     }
 
     @Test
+    void clientModsLoadOnAnyServerAndTheRendererOptionAddsItsOwn() throws IOException {
+        String clientMods = "-D" + ClientMods.PROPERTY + "=";
+        String engine = "-D" + VulkanRenderer.ENGINE_PROPERTY + "=";
+        assertTrue(
+                GameLaunch.plan(config(), null, null).command.stream()
+                        .noneMatch(a -> a.startsWith(clientMods) || a.startsWith(engine)));
+
+        LauncherConfig listed = config();
+        listed.clientMods.add("3000000001 my-mod");
+        List<String> cmd = GameLaunch.plan(listed, null, null).command;
+        assertTrue(cmd.contains(clientMods + "my-mod"));
+        assertTrue(cmd.stream().noneMatch(a -> a.startsWith(engine)));
+
+        listed.vulkanRenderer = true;
+        cmd = GameLaunch.plan(listed, null, null).command;
+        assertTrue(cmd.contains(clientMods + "my-mod;" + VulkanRenderer.MOD.modId()));
+        assertTrue(cmd.contains(engine + "true"));
+
+        LauncherConfig userOverride = config();
+        userOverride.vulkanRenderer = true;
+        userOverride.globalVmArgs.add(engine + "false");
+        userOverride.globalVmArgs.add("-Dstorm.vulkan.hud=true");
+        cmd = GameLaunch.plan(userOverride, null, null).command;
+        assertFalse(cmd.contains(engine + "true"));
+        assertTrue(cmd.contains(clientMods + VulkanRenderer.MOD.modId()));
+
+        LauncherConfig noBootstrap = config();
+        noBootstrap.vulkanRenderer = true;
+        noBootstrap.bootstrapDir = tmp.resolve("nope").toString();
+        assertTrue(
+                GameLaunch.plan(noBootstrap, null, null).command.stream()
+                        .noneMatch(a -> a.startsWith(clientMods) || a.startsWith(engine)));
+    }
+
+    @Test
     void skipMenusDefaultOnAndOverridable() throws IOException {
         GameLaunch.LaunchPlan plan = GameLaunch.plan(config(), null, null);
         assertTrue(plan.command.contains("-D" + GameLaunch.SKIP_MENUS_PROPERTY + "=true"));

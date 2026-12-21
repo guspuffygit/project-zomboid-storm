@@ -286,6 +286,7 @@ public final class GameLaunch {
             if (config.skipMenus && !specifiesSkipMenus(config, profile)) {
                 command.add("-D" + SKIP_MENUS_PROPERTY + "=true");
             }
+            addClientModArgs(config, profile, bootstrapDir, command, warnings);
             if (launcherModsDir != null && !specifiesModsDir(config, profile)) {
                 command.add(
                         "-D"
@@ -374,6 +375,38 @@ public final class GameLaunch {
     /** User args win: an explicit -Dstorm.skipmenus=… suppresses the default. */
     static boolean specifiesSkipMenus(LauncherConfig config, ServerProfile profile) {
         return anyUserArgStartsWith(config, profile, "-D" + SKIP_MENUS_PROPERTY);
+    }
+
+    /**
+     * Loads the player's own mods next to the server's. Their ids ride in their own property,
+     * because {@link #WORKSHOP_MODS_PROPERTY} doubles as the server's mod list for boot-mods
+     * substitution. User args win over each flag.
+     */
+    private static void addClientModArgs(
+            LauncherConfig config,
+            ServerProfile profile,
+            Path bootstrapDir,
+            List<String> command,
+            List<String> warnings) {
+        List<ClientMods.Entry> entries = ClientMods.active(config);
+        if (entries.isEmpty()) {
+            return;
+        }
+        String blocker = ClientMods.blocker(StormInstallVersion.find(bootstrapDir));
+        if (blocker != null) {
+            warnings.add(blocker);
+            return;
+        }
+        if (!anyUserArgStartsWith(config, profile, "-D" + ClientMods.PROPERTY + "=")) {
+            String arg = ClientMods.launchArg(entries, warnings);
+            if (arg != null) {
+                command.add(arg);
+            }
+        }
+        String engine = "-D" + VulkanRenderer.ENGINE_PROPERTY + "=";
+        if (config.vulkanRenderer && !anyUserArgStartsWith(config, profile, engine)) {
+            command.add(engine + "true");
+        }
     }
 
     private static boolean specifiesModsDir(LauncherConfig config, ServerProfile profile) {

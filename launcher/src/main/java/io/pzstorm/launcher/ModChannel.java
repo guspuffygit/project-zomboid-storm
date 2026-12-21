@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -64,10 +65,24 @@ final class ModChannel {
      * load in place of their workshop copies, or null. Never throws.
      */
     static Path prepareJoin(LauncherConfig config, JoinFlow.ServerRequirements required) {
-        if (required.mods == null || required.mods.isEmpty()) {
+        List<String> items =
+                required.workshopItems == null
+                        ? new ArrayList<>()
+                        : new ArrayList<>(required.workshopItems);
+        List<String> mods =
+                required.mods == null ? new ArrayList<>() : new ArrayList<>(required.mods);
+        for (ClientMods.Entry entry : ClientMods.active(config)) {
+            // the player's own mods get their CDN builds on every server, and an empty item
+            // list already searches every installed item
+            if (!items.isEmpty()) {
+                items.add(entry.workshopItem());
+            }
+            mods.add(entry.modId());
+        }
+        if (mods.isEmpty()) {
             return null;
         }
-        return prepare(config, required.workshopItems, required.mods);
+        return prepare(config, items, mods);
     }
 
     /**

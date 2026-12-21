@@ -29,12 +29,21 @@ import org.jetbrains.annotations.Nullable;
  *       clients down (a server-only mod logging inside its {@code GameServer} transformer threw
  *       {@code ClassCircularityError} during {@code DebugLog.init}). Storm core itself is untouched
  *       by the gate: it loads from the bootstrap classpath, not through {@code StormModLoader}.
+ *   <li>{@code -Dstorm.workshop.mods.client=<id;id;…>} adds mods on a client JVM, whatever the
+ *       server lists. The Storm Launcher sets it for the client-only mods the player opted into.
  * </ul>
  */
 public final class StormWorkshopModGate {
 
     /** Explicit enabled-mod-id list ({@code ;}-separated), overrides the server ini on any JVM. */
     public static final String WORKSHOP_MODS_PROPERTY = "storm.workshop.mods";
+
+    /**
+     * Client-only mod ids ({@code ;}-separated) a client loads on top of the enabled set. It is a
+     * separate property because {@code io.pzstorm.storm.client.StormJoinPrewarm} boots the game
+     * with the {@link #WORKSHOP_MODS_PROPERTY} list as the server's mod list.
+     */
+    public static final String CLIENT_MODS_PROPERTY = "storm.workshop.mods.client";
 
     /**
      * Set from the game arguments by {@link StormLauncher} before mods are cataloged; PZ itself
@@ -79,9 +88,21 @@ public final class StormWorkshopModGate {
      * The mod ids allowed to load from workshop folders, or {@code null} when workshop mods are not
      * gated on this JVM. A server whose ini is missing or has no {@code Mods=} line gets an empty
      * set — same as PZ, which would load no mods either. A client without the {@code
-     * -Dstorm.workshop.mods} override gets an empty set too: no server context, no workshop mods.
+     * -Dstorm.workshop.mods} override gets an empty set too: no server context, no workshop mods. A
+     * client adds the {@code -Dstorm.workshop.mods.client} ids to either set.
      */
     public static @Nullable Set<String> enabledMods() {
+        Set<String> enabled = serverEnabledMods();
+        String clientMods = System.getProperty(CLIENT_MODS_PROPERTY);
+        if (clientMods == null || StormEnv.isStormServer()) {
+            return enabled;
+        }
+        Set<String> merged = new LinkedHashSet<>(enabled);
+        merged.addAll(parseModList(clientMods));
+        return merged;
+    }
+
+    private static Set<String> serverEnabledMods() {
         String override = System.getProperty(WORKSHOP_MODS_PROPERTY);
         if (override != null) {
             return parseModList(override);

@@ -18,6 +18,7 @@ class StormWorkshopModGateTest {
     /** The gradle test task pins storm.server=true suite-wide, so save/restore, never clear. */
     private static final String[] MANAGED_PROPERTIES = {
         StormWorkshopModGate.WORKSHOP_MODS_PROPERTY,
+        StormWorkshopModGate.CLIENT_MODS_PROPERTY,
         StormWorkshopModGate.SERVERNAME_PROPERTY,
         StormWorkshopModGate.CACHEDIR_PROPERTY,
         "storm.server"
@@ -35,6 +36,7 @@ class StormWorkshopModGateTest {
         // keep every test away from the real ~/Zomboid/Server directory
         System.setProperty(StormWorkshopModGate.CACHEDIR_PROPERTY, cacheDir.toString());
         System.clearProperty(StormWorkshopModGate.WORKSHOP_MODS_PROPERTY);
+        System.clearProperty(StormWorkshopModGate.CLIENT_MODS_PROPERTY);
         System.clearProperty(StormWorkshopModGate.SERVERNAME_PROPERTY);
     }
 
@@ -61,6 +63,30 @@ class StormWorkshopModGateTest {
         System.setProperty("storm.server", "false");
         System.setProperty(StormWorkshopModGate.WORKSHOP_MODS_PROPERTY, "modA;modB");
         assertEquals(Set.of("modA", "modB"), StormWorkshopModGate.enabledMods());
+    }
+
+    @Test
+    void clientModsLoadWithoutAServerList() {
+        System.setProperty("storm.server", "false");
+        System.setProperty(StormWorkshopModGate.CLIENT_MODS_PROPERTY, "clientMod");
+        assertEquals(Set.of("clientMod"), StormWorkshopModGate.enabledMods());
+    }
+
+    @Test
+    void clientModsAddToTheServerList() {
+        System.setProperty("storm.server", "false");
+        System.setProperty(StormWorkshopModGate.WORKSHOP_MODS_PROPERTY, "modA;modB");
+        System.setProperty(StormWorkshopModGate.CLIENT_MODS_PROPERTY, "\\clientMod;modA");
+        assertEquals(Set.of("modA", "modB", "clientMod"), StormWorkshopModGate.enabledMods());
+    }
+
+    @Test
+    void serverIgnoresClientMods() throws IOException {
+        writeServerIni("stormtest", "Mods=modA");
+        System.setProperty("storm.server", "true");
+        System.setProperty(StormWorkshopModGate.SERVERNAME_PROPERTY, "stormtest");
+        System.setProperty(StormWorkshopModGate.CLIENT_MODS_PROPERTY, "clientMod");
+        assertEquals(Set.of("modA"), StormWorkshopModGate.enabledMods());
     }
 
     @Test

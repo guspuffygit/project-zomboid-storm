@@ -43,6 +43,9 @@ public final class LauncherMain {
             System.arraycopy(args, 1, ids, 0, ids.length);
             System.exit(SteamUpdateChild.run(ids));
         }
+        if (args.length > 0 && args[0].equals(VulkanProbe.CHILD_FLAG)) {
+            System.exit(VulkanProbe.runAsChild());
+        }
         if (args.length > 0 && args[0].equals("--demo-steam-restart-popup")) {
             StormTheme.install();
             runSteamRestartDemo(args.length > 1 ? args[1] : "real");

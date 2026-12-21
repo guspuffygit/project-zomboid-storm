@@ -161,8 +161,6 @@ workshop updates.
    (Storm's experimental client performance patches are **on by default**;
    untick *"Experimental client performance fixes"* in Settings or pass your
    own `-Dstorm.experimental.clientperf=…` to override),
-   `-Dstorm.launcher.mods=<dir>` when a downloaded mod build beats its Workshop
-   copy (see [Mod updates: the CDN channel](#mod-updates-the-cdn-channel)),
    `-Dstorm.launcher.mods=<dir>` when a downloaded mod build is higher than its
    Workshop copy (see
    [Mod updates: the CDN channel](#mod-updates-the-cdn-channel)),
@@ -170,6 +168,10 @@ workshop updates.
    (experimental)"* is ticked (**on by default**; Storm then loads tile-pack
    pages when they first come into view instead of all at join — see
    [what Storm changes](what-storm-changes.md#client-side-behavior)),
+   `-Dstorm.workshop.mods.client=<id;id;…>` for the mods listed under
+   *Client mods* (see [Client mods](#client-mods)), `-Dstorm.vulkan=true`
+   while *"Vulkan renderer"* is ticked (see
+   [Vulkan renderer](#vulkan-renderer)),
    a managed `-Xmx` replacing the game json's stock 3 GB heap (*Game memory*
    in Settings, identical on all three OSes: *Automatic* — the default —
    allocates half the system RAM plus 1 GB, capped at 9 GB, and shows the
@@ -347,6 +349,37 @@ the CDN just means a launcher fix no longer waits for — or forces — a
 workshop item publish. Tests point the check elsewhere with
 `-Dstorm.launcher.updateUrl=<url>`; repo/dist builds never stage, so they
 never CDN-update either.
+
+## Client mods
+
+*Client mods* in Settings lists Storm mods that load on this client on every
+server and on a plain start. No server has to list them. Each line holds a
+Workshop item id, then a mod id, for example `3849289731 vulkan-renderer-b42`.
+
+| Step | What the launcher does |
+|---|---|
+| Join or plain start | Subscribes to and downloads each Workshop item that is missing. A plain start also checks each item for a newer version. A failed download never stops the launch, and the game then starts without that mod. |
+| Join | Adds the mods to the CDN channel's mod list, so a higher CDN build replaces the Workshop copy on every server. |
+| Launch | Passes `-Dstorm.workshop.mods.client=<id;id;…>`, which makes Storm load those mods next to the server's. Your own value for the flag wins. Mod ids that would push the flag past 900 characters are left out with a warning, because the game's exe dies on a longer argument. |
+
+Storm loads only a client mod's java. The game's own mod list still comes from
+the server, so the game loads none of the mod's `media/` files and the server's
+Lua checksum is not affected. A mod that needs Lua ships it inside its jar.
+
+The client mod list needs Storm 2.17.11 or newer. On an older Storm the launcher
+does not pass the flag, warns, and the game starts without the mods.
+
+### Vulkan renderer
+
+*"Vulkan renderer"* in Settings adds the client-only Vulkan renderer mod
+(Workshop item `3849289731`, mod id `vulkan-renderer-b42`) to the client mods and
+passes `-Dstorm.vulkan=true`, which starts the engine. Your own value for that
+flag wins. The option is off by default.
+
+Opening Settings starts the game's JVM with `--vulkan-probe`, which asks the
+system Vulkan loader for every graphics card. The checkbox is locked when no
+card supports Vulkan 1.3. A discrete card with 4 GB or more is labelled a good
+match. A Mac is judged by its processor, because macOS has no system loader.
 
 ## Mod updates: the CDN channel
 
