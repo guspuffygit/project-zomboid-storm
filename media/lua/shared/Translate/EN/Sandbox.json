@@ -71,5 +71,7 @@
   "Sandbox_Storm_AnimalMapCleanup": "Animal map cleanup",
   "Sandbox_Storm_AnimalMapCleanup_tooltip": "Stops re-adding animals removed during their own update and releases the old animal when a trailer animal grows.",
   "Sandbox_Storm_AnimalSyncFairness": "Animal sync fairness",
-  "Sandbox_Storm_AnimalSyncFairness_tooltip": "Answers every client's requests for unknown animals and shares animal updates fairly between clients near dense pens."
+  "Sandbox_Storm_AnimalSyncFairness_tooltip": "Answers every client's requests for unknown animals and shares animal updates fairly between clients near dense pens.",
+  "Sandbox_Storm_LauncherOfferPopup": "Enable Storm launcher offer popup for vanilla clients",
+  "Sandbox_Storm_LauncherOfferPopup_tooltip": "Shows players who join without Storm a screen that offers the Storm Launcher, before the world loads. The join pauses until they press Continue without Storm or Quit game. Off by default."
 }

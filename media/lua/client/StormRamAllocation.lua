@@ -3,8 +3,10 @@
 -- on purpose, so it only sees the popup when the server sends showRamAlloc, and the steps point at
 -- the launcher's Game memory setting.
 --
--- A vanilla client also gets the setup steps right after the connect-time Lua reload, before the
--- login queue and the world load. The join waits there until the player continues or quits.
+-- When the server enables Storm.LauncherOfferPopup, a vanilla client also gets the setup steps
+-- right after the connect-time Lua reload, before the login queue and the world load. The join
+-- waits there until the player continues or quits. On keyboard and mouse the wait is modal. The
+-- panel runs its own frame loop, so the main loop and the asset loading it drives stand still.
 require("OptionScreens/ConnectToServer")
 require("ISUI/ISPanelJoypad")
 require("ISUI/ISButton")
@@ -66,6 +68,8 @@ local COPY_WID = 80
 local MAX_WIDTH = 900
 local MAX_IMAGE_WIDTH = 640
 local COPIED_MS = 1500
+local MODAL_IMAGE_WAIT_MS = 3000
+local MODAL_SPIN_FRAMES_PER_SECOND = 20000
 local JOYPAD_SCROLL_STEP = 60
 
 local function hasStorm()
@@ -306,6 +310,7 @@ function Panel:onClose()
 end
 
 function Panel:onQuit()
+    self.quitRequested = true
     getCore():quitToDesktop()
 end
 
@@ -369,6 +374,75 @@ function StormRamAllocation.show(maxMb, launcherManaged)
     end
 end
 
+local function modalFrame(held)
+    Mouse.update()
+    GameKeyboard.update()
+    getCore():DoFrameReady()
+    UIManager.update()
+    if panel ~= held or held.quitRequested then
+        return
+    end
+    GameWindow.render()
+    UIManager.resize()
+end
+
+-- Holds the main thread until the panel is dismissed. GameWindow.logic() does not run meanwhile,
+-- so no queued asset finishes loading behind the panel.
+local function runModalLoop(held)
+    local windowStartMs = getTimestampMs()
+    local framesInWindow = 0
+    while panel == held and not held.quitRequested do
+        local ok, err = pcall(modalFrame, held)
+        if not ok then
+            print("[Storm] launcher offer popup left its modal loop: " .. tostring(err))
+            return
+        end
+        framesInWindow = framesInWindow + 1
+
+        -- A frame that never waits on the render thread draws nothing, and the player could not
+        -- dismiss a panel that is not drawn.
+        local now = getTimestampMs()
+        if now - windowStartMs >= 1000 then
+            windowStartMs = now
+            framesInWindow = 0
+        elseif framesInWindow > MODAL_SPIN_FRAMES_PER_SECOND then
+            print("[Storm] launcher offer popup left its modal loop: frames are not paced")
+            return
+        end
+    end
+end
+
+local function imagesReady()
+    for _, path in ipairs({ IMAGE_STEAM, IMAGE_LAUNCHER }) do
+        local texture = getTexture(path)
+        if texture and not texture:isReady() then
+            return false
+        end
+    end
+    return true
+end
+
+-- The panel images finish loading through the main loop, so normal frames run until they are
+-- ready. The modal loop starts from OnFETick, after the connect state has exited.
+local function startModalWhenReady()
+    local held = panel
+    if not held or not held.onContinue then
+        Events.OnFETick.Remove(startModalWhenReady)
+        return
+    end
+    local ok, ready = pcall(imagesReady)
+    if ok and not ready and getTimestampMs() < held.modalDeadlineMs then
+        return
+    end
+    Events.OnFETick.Remove(startModalWhenReady)
+
+    -- The loop cannot refresh controller state from Lua, so a controller keeps the plain wait.
+    if JoypadState.getMainMenuJoypad() then
+        return
+    end
+    runModalLoop(held)
+end
+
 function StormRamAllocation.showJoinNotice(onContinue)
     StormRamAllocation.hide()
     panel = Panel:new(0, false, onContinue)
@@ -381,6 +455,9 @@ function StormRamAllocation.showJoinNotice(onContinue)
         panel.prevMenuFocus = joypadData.focus
         joypadData.focus = panel
     end
+    panel.modalDeadlineMs = getTimestampMs() + MODAL_IMAGE_WAIT_MS
+    Events.OnFETick.Remove(startModalWhenReady)
+    Events.OnFETick.Add(startModalWhenReady)
 end
 
 function StormRamAllocation.hide()
@@ -398,8 +475,16 @@ function StormRamAllocation.hide()
     panel = nil
 end
 
+local function launcherOfferEnabled()
+    local storm = SandboxVars and SandboxVars.Storm
+    return type(storm) == "table" and storm.LauncherOfferPopup == true
+end
+
 local function holdJoinForNotice(connectScreen, vanillaOnConnected)
-    if hasStorm() or isCoopHost() or loadDontShowAgain(DONT_SHOW_JOIN_NOTICE) then
+    if hasStorm() or isCoopHost() or not launcherOfferEnabled() then
+        return false
+    end
+    if loadDontShowAgain(DONT_SHOW_JOIN_NOTICE) then
         return false
     end
     StormRamAllocation.showJoinNotice(function()
