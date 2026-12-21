@@ -21,11 +21,11 @@ import zombie.iso.IsoCamera;
  * frame, which is where {@link ClientLoadingWatchdog} and {@link HitchMonitor} both stop looking.
  *
  * <p>A daemon thread reads the count every {@link #POLL_MS}. After {@link #STALL_AFTER_MS} without
- * a frame it dumps the main and render threads, every blocked thread and the owners of the locks
- * they wait on, and repeats every {@link #STALL_REDUMP_MS} while the stall lasts. A long state
- * change on a heavily modded client can trip the dump, so the next frame logs how long the stall
- * lasted. Lines go to Storm's log and to {@link DebugLog}, which the launcher's "Send Logs" bundle
- * ships.
+ * a frame it dumps the main and render threads, every blocked thread, the owners of the locks they
+ * wait on and the workers in {@link #JOINED_WORKER_NAMES}, and repeats every {@link
+ * #STALL_REDUMP_MS} while the stall lasts. A long state change on a heavily modded client can trip
+ * the dump, so the next frame logs how long the stall lasted. Lines go to Storm's log and to {@link
+ * DebugLog}, which the launcher's "Send Logs" bundle ships.
  *
  * <p>The watchdog reads one public field and thread stacks. It takes no game locks, and every poll
  * is fenced. Registered by {@code StormLauncher} on client JVMs.
@@ -43,6 +43,9 @@ public final class MainThreadStallWatchdog {
     private static final String TAG = "[StormStallWatchdog] ";
 
     static final String GAME_THREAD_NAME = "MainThread";
+
+    /** Workers the main thread waits for without a lock, so no lock owner would name them. */
+    static final Set<String> JOINED_WORKER_NAMES = Set.of("IsoRegionWorker");
 
     private static Thread watchdog;
 
@@ -200,7 +203,9 @@ public final class MainThreadStallWatchdog {
             }
         }
         for (ThreadInfo info : infos) {
-            if (info != null && info.getThreadState() == Thread.State.BLOCKED) {
+            if (info != null
+                    && (info.getThreadState() == Thread.State.BLOCKED
+                            || JOINED_WORKER_NAMES.contains(info.getThreadName()))) {
                 wanted.add(info.getThreadId());
             }
         }

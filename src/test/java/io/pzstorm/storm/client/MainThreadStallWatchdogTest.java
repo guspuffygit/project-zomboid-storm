@@ -78,4 +78,9 @@ class MainThreadStallWatchdogTest {
         assertFalse(MainThreadStallWatchdog.gameLoopStarted(List.of(other)));
         assertTrue(MainThreadStallWatchdog.gameLoopStarted(List.of(other, game)));
     }
+
+    @Test
+    void regionWorkerIsAlwaysDumped() {
+        assertTrue(MainThreadStallWatchdog.JOINED_WORKER_NAMES.contains("IsoRegionWorker"));
+    }
 }

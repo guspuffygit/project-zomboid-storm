@@ -25,6 +25,7 @@ import io.pzstorm.storm.patch.client.ModelManagerReloadWaitPatch;
 import io.pzstorm.storm.patch.client.PlayerConnectWaitScreenPatch;
 import io.pzstorm.storm.patch.client.PlayerDataRequestBackoffPatch;
 import io.pzstorm.storm.patch.client.PlayerProfileOverTcpPatch;
+import io.pzstorm.storm.patch.client.RegionWorkerStopPatch;
 import io.pzstorm.storm.patch.client.RequestDataOverTcpPatch;
 import io.pzstorm.storm.patch.client.TextureLoadRememberFlagsPatch;
 import io.pzstorm.storm.patch.client.VehicleModelAttachRetryPatch;
@@ -725,6 +726,10 @@ public class StormClassTransformers {
             registerTransformer(new VehicleRequestMergeFlagsPatch());
             registerTransformer(new VehicleModelAttachRetryPatch());
             registerTransformer(new ModelManagerReloadWaitPatch());
+            registerTransformer(RegionWorkerStopPatch.worker());
+            registerTransformer(RegionWorkerStopPatch.applyJob());
+            registerTransformer(RegionWorkerStopPatch.chunkJob());
+            registerTransformer(RegionWorkerStopPatch.dataRoot());
             registerTransformer(new ModelCreateShaderCachePatch());
             registerTransformer(new TextureLoadRememberFlagsPatch());
             registerTransformer(new LoadImageDataShrinkPatch());
