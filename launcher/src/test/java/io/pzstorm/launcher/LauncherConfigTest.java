@@ -326,10 +326,12 @@ class LauncherConfigTest {
         LauncherConfig config = new LauncherConfig();
         assertTrue(!config.vulkanRenderer);
         config.vulkanRenderer = true;
+        config.vulkanRendererOffered = true;
         config.clientMods.add("3000000001 my-mod");
         Path file = tmp.resolve("launcher.json");
         config.save(file);
         assertTrue(LauncherConfig.load(file).vulkanRenderer);
+        assertTrue(LauncherConfig.load(file).vulkanRendererOffered);
         assertEquals(List.of("3000000001 my-mod"), LauncherConfig.load(file).clientMods);
         assertTrue(!LauncherConfig.load(tmp.resolve("missing.json")).vulkanRenderer);
     }

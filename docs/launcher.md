@@ -381,6 +381,12 @@ system Vulkan loader for every graphics card. The checkbox is locked when no
 card supports Vulkan 1.3. A discrete card with 4 GB or more is labelled a good
 match. A Mac is judged by its processor, because macOS has no system loader.
 
+The launcher runs the same check when its window opens. When the card is a good
+match, the option is off and the installed Storm can load client mods, the
+launcher asks whether to turn the renderer on. Either button ends the offer,
+and the option stays in Settings. Closing the popup without choosing makes the
+launcher ask again at the next start.
+
 ## Mod updates: the CDN channel
 
 A Storm mod can ship newer builds than its Workshop item without a Workshop

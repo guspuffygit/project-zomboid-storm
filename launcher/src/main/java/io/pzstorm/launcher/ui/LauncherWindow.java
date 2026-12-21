@@ -15,6 +15,8 @@ import io.pzstorm.launcher.ServerStore;
 import io.pzstorm.launcher.SteamRestartRequiredException;
 import io.pzstorm.launcher.StormCorePrestage;
 import io.pzstorm.launcher.StormInstallVersion;
+import io.pzstorm.launcher.VulkanProbe;
+import io.pzstorm.launcher.VulkanRenderer;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
@@ -72,6 +74,18 @@ public final class LauncherWindow extends JFrame {
         setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         addWindowListener(
                 new WindowAdapter() {
+                    @Override
+                    public void windowOpened(WindowEvent e) {
+                        if (config.vulkanRenderer || config.vulkanRendererOffered) {
+                            return;
+                        }
+                        VulkanProbe.detect(config)
+                                .thenAccept(
+                                        probe ->
+                                                SwingUtilities.invokeLater(
+                                                        () -> offerVulkanRenderer(probe)));
+                    }
+
                     @Override
                     public void windowClosing(WindowEvent e) {
                         GameProcessTracker.releaseCurrent();
@@ -445,6 +459,44 @@ public final class LauncherWindow extends JFrame {
 
     private void onQuit() {
         dispatchEvent(new WindowEvent(this, WindowEvent.WINDOW_CLOSING));
+    }
+
+    /**
+     * Asks until a button is pressed. Either button ends the offer, and Settings keeps the option.
+     */
+    private void offerVulkanRenderer(VulkanProbe.Result probe) {
+        if (!VulkanRenderer.shouldOffer(config, probe)) {
+            return;
+        }
+        String[] options = {"Enable Vulkan renderer", "Not now"};
+        int choice =
+                JOptionPane.showOptionDialog(
+                        this,
+                        "<html><body style='width: 340px'>Your graphics card, "
+                                + probe.gpu().name()
+                                + " ("
+                                + probe.gpu().memoryLabel()
+                                + "), is a good match for Storm's Vulkan renderer."
+                                + "<br><br>Features:<ul style='margin-left: 16px; margin-top: 4px'>"
+                                + "<li>Up to 240+ FPS</li>"
+                                + "<li>Hides hitching and stutter with custom framegen available"
+                                + " on AMD, NVIDIA and macOS GPUs</li>"
+                                + "</ul>You can enable or disable it at any time in Settings.</body></html>",
+                        "Vulkan renderer",
+                        JOptionPane.DEFAULT_OPTION,
+                        JOptionPane.QUESTION_MESSAGE,
+                        null,
+                        options,
+                        options[0]);
+        if (choice == JOptionPane.CLOSED_OPTION) {
+            return;
+        }
+        config.vulkanRendererOffered = true;
+        if (choice == 0) {
+            config.vulkanRenderer = true;
+            Log.info("Vulkan renderer turned on. It downloads at the next start.");
+        }
+        saveConfig();
     }
 
     private void onSettings() {

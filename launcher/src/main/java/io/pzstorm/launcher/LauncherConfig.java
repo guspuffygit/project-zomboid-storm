@@ -41,6 +41,9 @@ public final class LauncherConfig {
     /** Adds the Vulkan renderer to the client mods and starts its engine; off by default. */
     public boolean vulkanRenderer;
 
+    /** The player has answered the launcher's one-time offer to turn the renderer on. */
+    public boolean vulkanRendererOffered;
+
     /** Skip intro screens (photosensitivity warning, logos, TOS); on by default. */
     public boolean skipMenus = true;
 
@@ -129,6 +132,7 @@ public final class LauncherConfig {
         map.put("lazyTileLoading", lazyTileLoading);
         map.put("clientMods", new ArrayList<Object>(clientMods));
         map.put("vulkanRenderer", vulkanRenderer);
+        map.put("vulkanRendererOffered", vulkanRendererOffered);
         map.put("skipMenus", skipMenus);
         map.put("autoMemory", autoMemory);
         map.put("memoryGb", (long) memoryGb);
@@ -157,6 +161,7 @@ public final class LauncherConfig {
         config.lazyTileLoading = ServerProfile.bool(map.get("lazyTileLoading"), true);
         config.clientMods = ServerProfile.strings(map.get("clientMods"));
         config.vulkanRenderer = ServerProfile.bool(map.get("vulkanRenderer"), false);
+        config.vulkanRendererOffered = ServerProfile.bool(map.get("vulkanRendererOffered"), false);
         config.skipMenus = ServerProfile.bool(map.get("skipMenus"), true);
         config.autoMemory = ServerProfile.bool(map.get("autoMemory"), true);
         config.memoryGb = (int) ServerProfile.num(map.get("memoryGb"), 8);

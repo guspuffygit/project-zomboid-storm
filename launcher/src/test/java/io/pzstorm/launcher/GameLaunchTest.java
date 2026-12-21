@@ -425,6 +425,28 @@ class GameLaunchTest {
                         .noneMatch(a -> a.startsWith(handoffArg) || a.startsWith(engine)));
     }
 
+    @Test
+    void theRendererIsOfferedOnceToAPlayerWithAGoodCard() {
+        VulkanProbe.Gpu card = new VulkanProbe.Gpu("Big Card", VulkanProbe.API_1_3, 2, 8L << 30);
+        VulkanProbe.Result good = new VulkanProbe.Result(VulkanProbe.Status.RECOMMENDED, card);
+        assertTrue(VulkanRenderer.shouldOffer(config(), good));
+        assertFalse(
+                VulkanRenderer.shouldOffer(
+                        config(), new VulkanProbe.Result(VulkanProbe.Status.SUPPORTED, card)));
+
+        LauncherConfig alreadyOn = config();
+        alreadyOn.vulkanRenderer = true;
+        assertFalse(VulkanRenderer.shouldOffer(alreadyOn, good));
+
+        LauncherConfig answered = config();
+        answered.vulkanRendererOffered = true;
+        assertFalse(VulkanRenderer.shouldOffer(answered, good));
+
+        LauncherConfig noStorm = config();
+        noStorm.bootstrapDir = tmp.resolve("nope").toString();
+        assertFalse(VulkanRenderer.shouldOffer(noStorm, good));
+    }
+
     private static java.util.Properties storedHandoff() throws IOException {
         java.util.Properties stored = new java.util.Properties();
         try (java.io.Reader reader =
