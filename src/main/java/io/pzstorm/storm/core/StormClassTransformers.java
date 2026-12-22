@@ -20,6 +20,7 @@ import io.pzstorm.storm.patch.client.IsoWorldInventoryObjectRenderSpriteGuardPat
 import io.pzstorm.storm.patch.client.LoadImageDataShrinkPatch;
 import io.pzstorm.storm.patch.client.LoadingQueueStateTcpDrainPatch;
 import io.pzstorm.storm.patch.client.LoginQueueOverTcpPatch;
+import io.pzstorm.storm.patch.client.MissingMicrophoneCrashPatch;
 import io.pzstorm.storm.patch.client.ModelCreateShaderCachePatch;
 import io.pzstorm.storm.patch.client.ModelManagerReloadWaitPatch;
 import io.pzstorm.storm.patch.client.PlayerConnectWaitScreenPatch;
@@ -722,6 +723,7 @@ public class StormClassTransformers {
 
         if (!StormEnv.isStormServer()) {
             registerTransformer(new CoreResetLuaPatch());
+            registerTransformer(new MissingMicrophoneCrashPatch());
             registerTransformer(new VehicleModDataRequestPatch());
             registerTransformer(new VehicleRequestMergeFlagsPatch());
             registerTransformer(new VehicleModelAttachRetryPatch());
