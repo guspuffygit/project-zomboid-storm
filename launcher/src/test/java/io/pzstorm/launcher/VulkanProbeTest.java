@@ -21,12 +21,12 @@ class VulkanProbeTest {
     }
 
     @Test
-    void aDiscreteCardWithFourGigabytesIsRecommended() {
+    void aDiscreteCardWithEightGigabytesIsRecommended() {
         Result result =
                 VulkanProbe.judge(
                         List.of(
                                 gpu(API_1_4, 1, 512L << 20, "Integrated"),
-                                gpu(API_1_4, 2, 4 * GB - (64L << 20), "Big Card"),
+                                gpu(API_1_4, 2, 8 * GB - (64L << 20), "Big Card"),
                                 "done"));
         assertEquals(Status.RECOMMENDED, result.status());
         assertEquals("Big Card", result.gpu().name());
@@ -41,7 +41,7 @@ class VulkanProbeTest {
                         .status());
         assertEquals(
                 Status.SUPPORTED,
-                VulkanProbe.judge(List.of(gpu(API_1_4, 2, 2 * GB, "Small"), "done")).status());
+                VulkanProbe.judge(List.of(gpu(API_1_4, 2, 6 * GB, "Small"), "done")).status());
     }
 
     @Test

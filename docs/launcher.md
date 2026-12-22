@@ -378,7 +378,7 @@ flag wins. The option is off by default.
 
 Opening Settings starts the game's JVM with `--vulkan-probe`, which asks the
 system Vulkan loader for every graphics card. The checkbox is locked when no
-card supports Vulkan 1.3. A discrete card with 4 GB or more is labelled a good
+card supports Vulkan 1.3. A discrete card with 8 GB or more is labelled a good
 match. A Mac is judged by its processor, because macOS has no system loader.
 
 The launcher runs the same check when its window opens. When the card is a good

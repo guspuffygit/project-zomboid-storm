@@ -73,8 +73,8 @@ public final class VulkanProbe {
     static final int TYPE_DISCRETE = 2;
     static final int TYPE_CPU = 4;
 
-    /** Cards sold as 4 GB report a little less than 4 GiB. */
-    static final long RECOMMENDED_BYTES = 3_500L << 20;
+    /** Cards sold as 8 GB report a little less than 8 GiB. */
+    static final long RECOMMENDED_BYTES = 7_500L << 20;
 
     static final String CHILD_FLAG = "--vulkan-probe";
     private static final String GPU_PREFIX = "gpu\t";
@@ -210,7 +210,7 @@ public final class VulkanProbe {
                     gpu == null
                             ? "This Mac can run the Vulkan renderer"
                             : card
-                                    + " can run the Vulkan renderer, but a dedicated card with 4 GB"
+                                    + " can run the Vulkan renderer, but a dedicated card with 8 GB"
                                     + " or more is recommended";
             case UNSUPPORTED -> card + " does not support Vulkan 1.3, which the renderer needs";
             case NO_VULKAN -> "No Vulkan driver was found, so the renderer cannot run";
