@@ -982,7 +982,12 @@ public final class StormCellWarmer {
                 ArrayList<IsoMovingObject> mov = sq.getMovingObjects();
                 for (int m = mov.size() - 1; m >= 0; m--) {
                     if (mov.get(m) instanceof IsoAnimal animal) {
+                        long awaySince = animal.timeSinceLastUpdate;
                         animal.unloaded();
+                        if (animal.fromMeta) {
+                            // Still owed its away-time catch-up, which counts from this stamp.
+                            animal.timeSinceLastUpdate = awaySince;
+                        }
                         animal.setMovingSquare(null);
                         animals.add(new WarmAnimal(animal, sq));
                         WARMED_ANIMALS.add(animal);
@@ -1208,7 +1213,9 @@ public final class StormCellWarmer {
                         isoCell == null ? null : isoCell.getGridSquare(stash.x, stash.y, stash.z);
                 if (sq != null) {
                     animal.setMovingSquare(sq);
-                    animal.updateLastTimeSinceUpdate();
+                    if (!animal.fromMeta) {
+                        animal.updateLastTimeSinceUpdate();
+                    }
                     continue;
                 }
                 // The square is gone (chunk replaced, or its z-level dropped) and drainChunk
